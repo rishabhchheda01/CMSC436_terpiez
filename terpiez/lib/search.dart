@@ -1,10 +1,17 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:terpiez/statistics_state.dart';
 
 class Search extends StatelessWidget {
   const Search({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final statisticsState = Provider.of<StatisticsState>(
+      context,
+      listen: false,
+    );
+
     return SafeArea(
       child: OrientationBuilder(
         builder: (context, orientation) {
@@ -16,9 +23,12 @@ class Search extends StatelessWidget {
             children: [
               LayoutBuilder(
                 builder: (context, constraints) {
-                  return Icon(
-                    Icons.map_rounded,
-                    size: constraints.biggest.shortestSide,
+                  return GestureDetector(
+                    child: Icon(
+                      Icons.map_rounded,
+                      size: constraints.biggest.shortestSide,
+                    ),
+                    onTap: () => statisticsState.incrementTerpiezCount(),
                   );
                 },
               ),

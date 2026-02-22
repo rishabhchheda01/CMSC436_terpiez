@@ -1,14 +1,21 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:terpiez/search.dart';
 import 'package:terpiez/statistics.dart';
+import 'package:terpiez/statistics_state.dart';
 import 'package:terpiez/terpie_view.dart';
 
 void main() {
-  runApp(const MyApp());
+  runApp(
+    ChangeNotifierProvider(
+      create: (context) => StatisticsState(),
+      child: const TerpiezApp(),
+    ),
+  );
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+class TerpiezApp extends StatelessWidget {
+  const TerpiezApp({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -17,13 +24,13 @@ class MyApp extends StatelessWidget {
       theme: ThemeData(
         colorScheme: .fromSeed(seedColor: const Color.fromARGB(255, 147, 8, 8)),
       ),
-      home: const MyHomePage(),
+      home: const TerpiezHomePage(),
     );
   }
 }
 
-class MyHomePage extends StatelessWidget {
-  const MyHomePage({super.key});
+class TerpiezHomePage extends StatelessWidget {
+  const TerpiezHomePage({super.key});
   static final items = ['Water', 'Fire', 'Earth'];
   static final icons = [
     Icons.water_drop_rounded,
@@ -54,11 +61,8 @@ class MyHomePage extends StatelessWidget {
         ),
         body: TabBarView(
           children: [
-            // Statistics
             const Statistics(),
-            // Search
             const Search(),
-            // List
             TerpieView(items: items, icons: icons),
           ],
         ),
