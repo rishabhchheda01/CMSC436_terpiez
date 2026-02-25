@@ -14,9 +14,10 @@ class TerpieView extends StatelessWidget {
         itemBuilder: (context, index) {
           final terpie = items[index];
           final icon = icons[index];
+
           return ListTile(
             title: Text(terpie),
-            leading: Icon(icon),
+            leading: Hero(tag: terpie, child: Icon(icon)),
             onTap: () {
               Navigator.push(
                 context,

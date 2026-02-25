@@ -3,7 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:terpiez/search.dart';
 import 'package:terpiez/statistics.dart';
 import 'package:terpiez/statistics_state.dart';
-import 'package:terpiez/terpie_view.dart';
+import 'package:terpiez/terpie_list_view.dart';
 
 void main() {
   runApp(

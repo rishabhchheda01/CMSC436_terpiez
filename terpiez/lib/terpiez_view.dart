@@ -29,11 +29,14 @@ class TerpiezView extends StatelessWidget {
               children: [
                 LayoutBuilder(
                   builder: (context, constraint) {
-                    return Icon(
-                      icon,
-                      size: orientation == Orientation.portrait
-                          ? constraint.biggest.shortestSide / 2
-                          : constraint.biggest.shortestSide / 1.5,
+                    return Hero(
+                      tag: name,
+                      child: Icon(
+                        icon,
+                        size: orientation == Orientation.portrait
+                            ? constraint.biggest.shortestSide / 2
+                            : constraint.biggest.shortestSide / 1.5,
+                      ),
                     );
                   },
                 ),
