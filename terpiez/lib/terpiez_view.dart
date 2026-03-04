@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:terpiez/shader_widget.dart';
 
 class TerpiezView extends StatelessWidget {
   const TerpiezView({super.key});
@@ -18,38 +19,41 @@ class TerpiezView extends StatelessWidget {
         centerTitle: true,
         toolbarHeight: 100.0,
       ),
-      body: Center(
-        child: OrientationBuilder(
-          builder: (context, orientation) {
-            return Flex(
-              direction: orientation == Orientation.portrait
-                  ? Axis.vertical
-                  : Axis.horizontal,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                LayoutBuilder(
-                  builder: (context, constraint) {
-                    return Hero(
-                      tag: name,
-                      child: Icon(
-                        icon,
-                        size: orientation == Orientation.portrait
-                            ? constraint.biggest.shortestSide / 2
-                            : constraint.biggest.shortestSide / 1.5,
-                      ),
-                    );
-                  },
-                ),
-                Padding(
-                  padding: EdgeInsets.all(35.0),
-                  child: Text(
-                    name,
-                    style: Theme.of(context).textTheme.titleLarge,
+      body: ShaderWidget(
+        child: Center(
+          child: OrientationBuilder(
+            builder: (context, orientation) {
+              return Flex(
+                direction: orientation == Orientation.portrait
+                    ? Axis.vertical
+                    : Axis.horizontal,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  LayoutBuilder(
+                    builder: (context, constraint) {
+                      return Hero(
+                        tag: name,
+                        child: Icon(
+                          icon,
+                          size: orientation == Orientation.portrait
+                              ? constraint.biggest.shortestSide / 2
+                              : constraint.biggest.shortestSide / 1.5,
+                        ),
+                      );
+                    },
                   ),
-                ),
-              ],
-            );
-          },
+
+                  Padding(
+                    padding: EdgeInsets.all(35.0),
+                    child: Text(
+                      name,
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );
