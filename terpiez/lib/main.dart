@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:terpiez/permission_state.dart';
 import 'package:terpiez/search.dart';
 import 'package:terpiez/statistics.dart';
 import 'package:terpiez/statistics_state.dart';
@@ -7,8 +8,11 @@ import 'package:terpiez/terpie_list_view.dart';
 
 void main() {
   runApp(
-    ChangeNotifierProvider(
-      create: (context) => StatisticsState(),
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (context) => StatisticsState()),
+        ChangeNotifierProvider(create: (context) => PermissionState()),
+      ],
       child: const TerpiezApp(),
     ),
   );
