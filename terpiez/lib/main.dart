@@ -64,7 +64,7 @@ class TerpiezHomePage extends StatelessWidget {
         body: TabBarView(
           children: [
             const Statistics(),
-            const Search(),
+            const MapViewer(),
             TerpieView(items: items, icons: icons),
           ],
         ),
