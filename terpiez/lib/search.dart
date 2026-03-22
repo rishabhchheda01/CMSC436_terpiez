@@ -122,28 +122,6 @@ class _MapScreenState extends State<MapViewer> {
     return points;
   }
 
-  /////////////////////////////////////////////////////////////////////////////////////
-
-  ButtonStyle disabled = ButtonStyle(
-    padding: WidgetStateProperty<EdgeInsetsGeometry>.fromMap(
-      <WidgetStatesConstraint, EdgeInsetsGeometry>{
-        WidgetState.any: EdgeInsetsGeometry.all(10),
-      },
-    ),
-
-    backgroundColor: WidgetStateColor.fromMap(<WidgetStatesConstraint, Color>{
-      WidgetState.any: Colors.grey.shade400,
-    }),
-
-    side: WidgetStateBorderSide.fromMap(<WidgetStatesConstraint, BorderSide?>{
-      WidgetState.any: BorderSide(width: 2),
-    }),
-  );
-
-  ButtonStyle enabled = ButtonStyle();
-
-  /////////////////////////////////////////////////////////////////////////////////////
-
   @override
   Widget build(BuildContext context) {
     final statisticsState = Provider.of<StatisticsState>(
@@ -190,7 +168,7 @@ class _MapScreenState extends State<MapViewer> {
                         polygons: [
                           //Accuracy Cirle
                           Polygon(
-                            points: _buildCirclePoints(_currPos!, 20),
+                            points: _buildCirclePoints(_currPos!, 15),
                             color: Colors.blue.withAlpha(77),
                             borderColor: Colors.blue.withAlpha(139),
                             borderStrokeWidth: 1,
@@ -234,64 +212,70 @@ class _MapScreenState extends State<MapViewer> {
                 ),
               ),
               /* Replace */
-              Padding(
-                padding: EdgeInsets.all(20.0),
-                child: Text(
-                  'The closest Terpie is $distanceLabel m away!',
-                  style: Theme.of(context).textTheme.titleMedium,
-                  textAlign: TextAlign.center,
-                ),
-              ),
-              LayoutBuilder(
-                builder: (context, constraint) {
-                  final bool valid = distanceToClosest <= 10.0;
-
-                  return TextButton(
-                    onPressed: valid
-                        ? statisticsState.incrementTerpiezCount
-                        : null,
-                    style: ButtonStyle(
-                      padding: WidgetStateProperty<EdgeInsetsGeometry>.fromMap(
-                        <WidgetStatesConstraint, EdgeInsetsGeometry>{
-                          WidgetState.any: EdgeInsetsGeometry.all(10),
-                        },
-                      ),
-
-                      backgroundColor: WidgetStateColor.fromMap(
-                        <WidgetStatesConstraint, Color>{
-                          WidgetState.any: valid
-                              ? Colors.orangeAccent.withAlpha(200)
-                              : Colors.grey.shade400,
-                        },
-                      ),
-
-                      foregroundColor: WidgetStateColor.fromMap(
-                        <WidgetStatesConstraint, Color>{
-                          WidgetState.any: valid
-                              ? Colors.black
-                              : Colors.grey.shade700,
-                        },
-                      ),
-
-                      side: WidgetStateBorderSide.fromMap(
-                        <WidgetStatesConstraint, BorderSide?>{
-                          WidgetState.any: valid
-                              ? BorderSide(width: 2)
-                              : BorderSide(color: Colors.grey.shade400),
-                        },
-                      ),
-
-                      fixedSize: WidgetStateProperty.fromMap(
-                        <WidgetStatesConstraint, Size?>{
-                          WidgetState.any: Size.fromWidth(
-                            constraint.maxWidth * 0.75,
-                          ),
-                        },
-                      ),
+              Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Padding(
+                    padding: EdgeInsets.all(20.0),
+                    child: Text(
+                      'The closest Terpie is $distanceLabel m away!',
+                      style: Theme.of(context).textTheme.titleMedium,
+                      textAlign: TextAlign.center,
                     ),
-                    child: Text("Capture!"),
-                  );
-                },
+                  ),
+                  LayoutBuilder(
+                    builder: (context, constraint) {
+                      final bool valid = distanceToClosest <= 10.0;
+
+                      return TextButton(
+                        onPressed: valid
+                            ? statisticsState.incrementTerpiezCount
+                            : null,
+                        style: ButtonStyle(
+                          padding:
+                              WidgetStateProperty<EdgeInsetsGeometry>.fromMap(
+                                <WidgetStatesConstraint, EdgeInsetsGeometry>{
+                                  WidgetState.any: EdgeInsetsGeometry.all(10),
+                                },
+                              ),
+
+                          backgroundColor: WidgetStateColor.fromMap(
+                            <WidgetStatesConstraint, Color>{
+                              WidgetState.any: valid
+                                  ? Colors.orangeAccent.withAlpha(200)
+                                  : Colors.grey.shade400,
+                            },
+                          ),
+
+                          foregroundColor: WidgetStateColor.fromMap(
+                            <WidgetStatesConstraint, Color>{
+                              WidgetState.any: valid
+                                  ? Colors.black
+                                  : Colors.grey.shade700,
+                            },
+                          ),
+
+                          side: WidgetStateBorderSide.fromMap(
+                            <WidgetStatesConstraint, BorderSide?>{
+                              WidgetState.any: valid
+                                  ? BorderSide(width: 2)
+                                  : BorderSide(color: Colors.grey.shade400),
+                            },
+                          ),
+
+                          fixedSize: WidgetStateProperty.fromMap(
+                            <WidgetStatesConstraint, Size?>{
+                              WidgetState.any: Size.fromWidth(
+                                constraint.maxWidth * 0.75,
+                              ),
+                            },
+                          ),
+                        ),
+                        child: Text("Capture!"),
+                      );
+                    },
+                  ),
+                ],
               ),
             ],
           );
