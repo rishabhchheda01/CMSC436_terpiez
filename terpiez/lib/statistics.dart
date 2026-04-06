@@ -8,10 +8,13 @@ class Statistics extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final statisticState = Provider.of<StatisticsState>(context, listen: true);
+
+    if (!statisticState.isReady) {
+      return const SafeArea(child: Center(child: CircularProgressIndicator()));
+    }
+
     final numTerpiez = statisticState.terpiezCount;
-    final daysActive = DateTime.now()
-        .difference(statisticState.daysActive)
-        .inDays;
+    final daysActive = DateTime.now().day - statisticState.dayCreated!;
     final user = statisticState.userId;
 
     return SafeArea(
