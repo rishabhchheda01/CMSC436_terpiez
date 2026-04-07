@@ -1,5 +1,6 @@
 import 'package:encrypt_shared_preferences/provider.dart';
 import 'package:flutter/material.dart';
+import 'package:redis/redis.dart';
 
 class RedisController extends ChangeNotifier {
   static const String _storageKey = 'slgiuebjvcodalvf';
@@ -15,6 +16,7 @@ class RedisController extends ChangeNotifier {
     redisCreds =
         user != null && user.isNotEmpty && pass != null && pass.isNotEmpty;
     notifyListeners();
+    connectRedis();
     return redisCreds;
   }
 
@@ -32,5 +34,11 @@ class RedisController extends ChangeNotifier {
     redisCreds = true;
     notifyListeners();
     return redisCreds;
+  }
+
+  RedisConnection connectRedis() {
+    final conn = RedisConnection();
+    conn.connect('cmsc436-0101-redis.cs.umd.edu', 6380);
+    return conn;
   }
 }
