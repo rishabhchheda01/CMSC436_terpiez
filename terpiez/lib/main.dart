@@ -48,86 +48,15 @@ class _TerpiezHomePageState extends State<TerpiezHomePage> {
     Icons.landscape_rounded,
   ];
 
-  final _formKey = GlobalKey<FormState>();
-  String user = "";
-  String pass = "";
-
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      final redisController = context.read<RedisController>();
-      await redisController.loadCreds();
 
-      if (!mounted) {
-        return;
-      }
-
-      if (redisController.redisCreds == false) {
-        await _showCredentialsDialog(redisController);
-      }
-    });
-  }
-
-  Future<void> _showCredentialsDialog(RedisController redisController) async {
-    await showDialog<void>(
-      barrierDismissible: false,
-      context: context,
-      builder: (dialogContext) {
-        return SimpleDialog(
-          title: const Text("Enter Redis Credentials"),
-          children: [
-            Padding(
-              padding: EdgeInsets.all(30.0),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  children: [
-                    TextFormField(
-                      decoration: const InputDecoration(hintText: "User name:"),
-                      validator: (value) {
-                        if (null == value || value.isEmpty) {
-                          return "Required";
-                        }
-                        return null;
-                      },
-                      onSaved: (username) {
-                        user = username ?? "";
-                      },
-                    ),
-                    TextFormField(
-                      obscureText: true,
-                      decoration: const InputDecoration(hintText: "Password:"),
-                      validator: (value) {
-                        if (null == value || value.isEmpty) {
-                          return "Required";
-                        }
-                        return null;
-                      },
-                      onSaved: (password) {
-                        pass = password ?? "";
-                      },
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            Center(
-              child: SimpleDialogOption(
-                child: const Text("Submit"),
-                onPressed: () async {
-                  if (_formKey.currentState!.validate()) {
-                    _formKey.currentState!.save();
-                    await redisController.saveCreds(user, pass);
-                    Navigator.of(context).pop();
-                  }
-                },
-              ),
-            ),
-          ],
-        );
-      },
+    final redisController = Provider.of<RedisController>(
+      context,
+      listen: false,
     );
+    redisController.getCredentials(context);
   }
 
   @override

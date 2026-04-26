@@ -4,6 +4,8 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
+import 'package:redis/redis.dart';
+import 'package:terpiez/redis_controller.dart';
 import 'dart:math' as math;
 
 import 'package:terpiez/statistics_state.dart';
@@ -19,18 +21,14 @@ class _MapScreenState extends State<MapViewer> {
   final MapController _controller = MapController();
   bool _isMapReady = false;
   LatLng? _currPos;
-  final List<LatLng> terpieLocations = [
-    LatLng(38.989769, -76.935945),
-    LatLng(38.990312, -76.935410),
-    LatLng(38.991374, -76.935759),
-    LatLng(38.989685, -76.940644),
-  ];
+  List<LatLng> terpieLocations = [];
   double distanceToClosest = double.infinity;
 
   @override
   void initState() {
     super.initState();
     _initLocation();
+    _initTerpiez();
   }
 
   void _recalculateClosestDistance() {
@@ -120,6 +118,13 @@ class _MapScreenState extends State<MapViewer> {
     }
 
     return points;
+  }
+
+  void _initTerpiez() {
+    RedisController controller = Provider.of<RedisController>(
+      context,
+      listen: true,
+    );
   }
 
   @override
