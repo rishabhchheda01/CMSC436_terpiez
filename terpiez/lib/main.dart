@@ -41,13 +41,6 @@ class TerpiezHomePage extends StatefulWidget {
 }
 
 class _TerpiezHomePageState extends State<TerpiezHomePage> {
-  static final items = ['Water', 'Fire', 'Earth'];
-  static final icons = [
-    Icons.water_drop_rounded,
-    Icons.fireplace_rounded,
-    Icons.landscape_rounded,
-  ];
-
   @override
   void initState() {
     super.initState();
@@ -81,11 +74,7 @@ class _TerpiezHomePageState extends State<TerpiezHomePage> {
           ),
         ),
         body: TabBarView(
-          children: [
-            const Statistics(),
-            const MapViewer(),
-            TerpieView(items: items, icons: icons),
-          ],
+          children: [const Statistics(), const MapViewer(), TerpieView()],
         ),
       ),
     );

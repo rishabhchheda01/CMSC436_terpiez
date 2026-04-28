@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:terpiez/shader_widget.dart';
+import 'package:terpiez/terpie.dart';
 
 class TerpiezView extends StatelessWidget {
   const TerpiezView({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final (name, icon) =
-        ModalRoute.of(context)!.settings.arguments as (String, IconData);
+    Terpie terpie = ModalRoute.of(context)!.settings.arguments as Terpie;
 
     return Scaffold(
       appBar: AppBar(
@@ -32,10 +32,10 @@ class TerpiezView extends StatelessWidget {
                   LayoutBuilder(
                     builder: (context, constraint) {
                       return Hero(
-                        tag: name,
-                        child: Icon(
-                          icon,
-                          size: orientation == Orientation.portrait
+                        tag: terpie.name,
+                        child: Image.memory(
+                          terpie.imageBytes!,
+                          height: orientation == Orientation.portrait
                               ? constraint.biggest.shortestSide / 2
                               : constraint.biggest.shortestSide / 1.5,
                         ),
@@ -46,7 +46,7 @@ class TerpiezView extends StatelessWidget {
                   Padding(
                     padding: EdgeInsets.all(35.0),
                     child: Text(
-                      name,
+                      terpie.name,
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                   ),

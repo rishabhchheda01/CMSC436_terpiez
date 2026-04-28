@@ -1,10 +1,10 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
-import 'package:redis/redis.dart';
 import 'package:terpiez/redis_controller.dart';
 import 'dart:math' as math;
 
@@ -19,16 +19,29 @@ class MapViewer extends StatefulWidget {
 
 class _MapScreenState extends State<MapViewer> {
   final MapController _controller = MapController();
+  StreamSubscription<Position>? _positionSubscription;
   bool _isMapReady = false;
+  bool _terpiesLoaded = false;
+  bool _didInitTerpiez = false;
   LatLng? _currPos;
-  List<LatLng> terpieLocations = [];
+  String? _locationError;
+  Map<LatLng, String> terpieLocations = {};
   double distanceToClosest = double.infinity;
+  LatLng? locOfClosest;
 
   @override
   void initState() {
     super.initState();
     _initLocation();
-    _initTerpiez();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_didInitTerpiez) {
+      _didInitTerpiez = true;
+      _initTerpiez();
+    }
   }
 
   void _recalculateClosestDistance() {
@@ -38,61 +51,129 @@ class _MapScreenState extends State<MapViewer> {
     }
 
     distanceToClosest = double.infinity;
-    for (int i = 0; i < terpieLocations.length; i++) {
-      distanceToClosest = math.min(
-        distanceToClosest,
-        Geolocator.distanceBetween(
-          _currPos!.latitude,
-          _currPos!.longitude,
-          terpieLocations[i].latitude,
-          terpieLocations[i].longitude,
-        ),
+    for (LatLng point in terpieLocations.keys) {
+      final dist = Geolocator.distanceBetween(
+        _currPos!.latitude,
+        _currPos!.longitude,
+        point.latitude,
+        point.longitude,
       );
+      if (distanceToClosest > dist) {
+        distanceToClosest = dist;
+        locOfClosest = point;
+      }
     }
   }
 
   Future<void> _initLocation() async {
-    // Check and request for permission
-    PermissionStatus status = await Permission.locationWhenInUse.status;
+    try {
+      PermissionStatus status = await Permission.locationWhenInUse.status;
 
-    if (status.isDenied || status.isRestricted) {
-      status = await Permission.locationWhenInUse.request();
-    }
+      if (status.isDenied || status.isRestricted) {
+        status = await Permission.locationWhenInUse.request();
+      }
 
-    if (status.isPermanentlyDenied) {
-      await openAppSettings();
-      return;
-    }
-
-    if (!(await Geolocator.isLocationServiceEnabled())) {
-      Geolocator.openLocationSettings();
-      if (!(await Geolocator.isLocationServiceEnabled())) {
+      if (status.isPermanentlyDenied) {
+        await openAppSettings();
+        if (mounted) {
+          setState(() {
+            _locationError = 'Location permission is required to use Search.';
+          });
+        }
         return;
       }
-    }
 
-    // Get current position
-    Position curr = await Geolocator.getCurrentPosition(
-      locationSettings: LocationSettings(accuracy: LocationAccuracy.high),
-    );
+      if (!(await Geolocator.isLocationServiceEnabled())) {
+        await Geolocator.openLocationSettings();
+        if (!(await Geolocator.isLocationServiceEnabled())) {
+          if (mounted) {
+            setState(() {
+              _locationError = 'Location services are turned off.';
+            });
+          }
+          return;
+        }
+      }
 
-    setState(() {
-      _currPos = LatLng(curr.latitude, curr.longitude);
-      _recalculateClosestDistance();
-    });
+      Position? curr;
+      try {
+        curr = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.high,
+          ),
+        );
+      } catch (error) {
+        debugPrint('getCurrentPosition failed: $error');
+        curr = await Geolocator.getLastKnownPosition();
+      }
 
-    // Get location stream
-    Geolocator.getPositionStream(
-      locationSettings: LocationSettings(accuracy: LocationAccuracy.high),
-    ).listen((Position pos) {
+      if (!mounted) return;
+
+      if (curr == null) {
+        setState(() {
+          _locationError = 'Unable to determine your current location.';
+        });
+        return;
+      }
+
+      final resolvedPosition = curr;
+
       setState(() {
-        _currPos = LatLng(pos.latitude, pos.longitude);
+        _currPos = LatLng(
+          resolvedPosition.latitude,
+          resolvedPosition.longitude,
+        );
         _recalculateClosestDistance();
       });
-      if (_isMapReady) {
-        _controller.moveAndRotate(_currPos!, 19, 0.0);
+
+      await _positionSubscription?.cancel();
+      try {
+        _positionSubscription =
+            Geolocator.getPositionStream(
+              locationSettings: const LocationSettings(
+                accuracy: LocationAccuracy.medium,
+              ),
+            ).listen(
+              (Position pos) {
+                if (!mounted) return;
+                setState(() {
+                  _currPos = LatLng(pos.latitude, pos.longitude);
+                  _recalculateClosestDistance();
+                });
+                if (_isMapReady) {
+                  _controller.moveAndRotate(_currPos!, 19, 0.0);
+                }
+              },
+              onError: (Object error, StackTrace stackTrace) {
+                debugPrint('Location stream failed: $error');
+                _positionSubscription?.cancel();
+                _positionSubscription = null;
+                if (mounted) {
+                  setState(() {
+                    _locationError =
+                        'Live location updates stopped. Using the last known position.';
+                  });
+                }
+              },
+              cancelOnError: true,
+            );
+      } catch (error) {
+        debugPrint('getPositionStream failed: $error');
+        if (mounted) {
+          setState(() {
+            _locationError =
+                'Live location updates are unavailable on this device.';
+          });
+        }
       }
-    });
+    } catch (error) {
+      debugPrint('Location initialization failed: $error');
+      if (mounted) {
+        setState(() {
+          _locationError = 'Could not initialize location services.';
+        });
+      }
+    }
   }
 
   List<LatLng> _buildCirclePoints(LatLng center, int radius) {
@@ -120,24 +201,53 @@ class _MapScreenState extends State<MapViewer> {
     return points;
   }
 
-  void _initTerpiez() {
+  void _initTerpiez() async {
     RedisController controller = Provider.of<RedisController>(
+      context,
+      listen: false,
+    );
+    StatisticsState statisticsState = Provider.of<StatisticsState>(
       context,
       listen: true,
     );
+    final found = statisticsState.terpiez.keys;
+    await controller.loadTerpieLocs();
+    if (!mounted) return;
+    setState(() {
+      terpieLocations = controller.terpiezLocations;
+      terpieLocations.removeWhere((key, value) {
+        return found.contains(value);
+      });
+      _terpiesLoaded = true;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final statisticsState = Provider.of<StatisticsState>(
-      context,
-      listen: false,
-    );
+    final statisticsState = Provider.of<StatisticsState>(context, listen: true);
+
+    final redisController = Provider.of<RedisController>(context, listen: true);
+
+    if (_locationError != null) {
+      return SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24.0),
+            child: Text(
+              _locationError!,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+          ),
+        ),
+      );
+    }
+
     final String distanceLabel = distanceToClosest.isFinite
         ? distanceToClosest.toStringAsFixed(1)
         : '<UNDEFINED>';
 
-    if (_currPos == null) {
+    if (_currPos == null || !_terpiesLoaded) {
       return const Center(child: CircularProgressIndicator());
     }
 
@@ -204,7 +314,7 @@ class _MapScreenState extends State<MapViewer> {
                               ),
                             ),
                           ),
-                          ...terpieLocations.map((LatLng point) {
+                          ...terpieLocations.keys.map((LatLng point) {
                             return Marker(
                               point: point,
                               child: const Icon(Icons.location_on_sharp),
@@ -230,11 +340,20 @@ class _MapScreenState extends State<MapViewer> {
                   ),
                   LayoutBuilder(
                     builder: (context, constraint) {
-                      final bool valid = distanceToClosest <= 10.0;
+                      final bool valid = (distanceToClosest <= 10.0);
 
                       return TextButton(
                         onPressed: valid
-                            ? statisticsState.incrementTerpiezCount
+                            ? () async {
+                                await statisticsState.catchTerpie(
+                                  redisController,
+                                  locOfClosest!,
+                                  terpieLocations[locOfClosest]!,
+                                );
+                                setState(() {
+                                  terpieLocations.remove(locOfClosest);
+                                });
+                              }
                             : null,
                         style: ButtonStyle(
                           padding:
@@ -287,5 +406,11 @@ class _MapScreenState extends State<MapViewer> {
         },
       ),
     );
+  }
+
+  @override
+  void dispose() {
+    _positionSubscription?.cancel();
+    super.dispose();
   }
 }

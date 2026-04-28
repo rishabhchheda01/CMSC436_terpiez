@@ -1,6 +1,10 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:redis/redis.dart';
+import 'package:terpiez/redis_controller.dart';
 import 'package:terpiez/terpie.dart';
 import 'package:uuid/uuid.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -9,7 +13,7 @@ class StatisticsState extends ChangeNotifier {
   int terpiezCount = 0;
   int? dayCreated;
   String? userId;
-  List<Terpie> terpiez = [];
+  Map<String, Terpie> terpiez = {};
   bool isReady = false;
 
   StatisticsState() {
@@ -23,7 +27,9 @@ class StatisticsState extends ChangeNotifier {
     await pref.setInt('DayCreated', dayCreated ?? DateTime.now().day);
     await pref.setInt('TerpieCount', terpiezCount);
 
-    final encodedTerpiez = terpiez.map((t) => jsonEncode(t.toJson())).toList();
+    final encodedTerpiez = terpiez.entries
+        .map((e) => '${e.key}:${jsonEncode(e.value.toJson())}')
+        .toList();
 
     await pref.setStringList('TerpieList', encodedTerpiez);
   }
@@ -38,14 +44,29 @@ class StatisticsState extends ChangeNotifier {
       terpiezCount = pref.getInt('TerpieCount') ?? 0;
 
       final savedTerpiez = pref.getStringList('TerpieList') ?? <String>[];
-      terpiez = savedTerpiez
-          .map((s) => Terpie.fromJson(jsonDecode(s) as Map<String, dynamic>))
-          .toList();
+      terpiez = Map.fromEntries(
+        savedTerpiez.map((s) {
+          final splitAt = s.indexOf(':');
+          if (splitAt == -1) {
+            final terpie = Terpie.fromJson(
+              jsonDecode(s) as Map<String, dynamic>,
+            );
+            return MapEntry(terpie.id, terpie);
+          }
+
+          final id = s.substring(0, splitAt);
+          final encoded = s.substring(splitAt + 1);
+          final terpie = Terpie.fromJson(
+            jsonDecode(encoded) as Map<String, dynamic>,
+          );
+          return MapEntry(id, terpie);
+        }),
+      );
     } else {
       userId = const Uuid().v4();
       dayCreated = DateTime.now().day;
       terpiezCount = 0;
-      terpiez = <Terpie>[];
+      terpiez = <String, Terpie>{};
 
       await saveState();
     }
@@ -59,5 +80,92 @@ class StatisticsState extends ChangeNotifier {
     terpiezCount = terpiezCount + 1;
     await saveState();
     notifyListeners();
+  }
+
+  Future<void> catchTerpie(
+    RedisController controller,
+    LatLng loc,
+    String id,
+  ) async {
+    terpiezCount = terpiezCount + 1;
+
+    if (terpiez.containsKey(id)) {
+      terpiez[id] = terpiez[id]!.addToTerpie(
+        terpiez[id]!,
+        DateTime.timestamp(),
+        loc,
+      );
+    } else {
+      (Command, RedisConnection) redis = await controller.ensureConnected();
+      final item = await redis.$1.send_object(['JSON.GET', 'terpiez', '.$id']);
+      final data = jsonDecode(item);
+
+      final name = data["name"];
+      final description = data["description"];
+      var thumbnailInfo = data['thumbnail'];
+      var imageInfo = data['image'];
+      final stats = Map<String, int>.from(data['stats']);
+
+      String thumbRaw = await redis.$1.send_object([
+        'JSON.GET',
+        'images',
+        '.$thumbnailInfo',
+      ]);
+      String imgRaw = await redis.$1.send_object([
+        'JSON.GET',
+        'images',
+        '.$imageInfo',
+      ]);
+
+      final String thumbBase64 = jsonDecode(thumbRaw);
+      final String imgBase64 = jsonDecode(imgRaw);
+
+      final Uint8List thumb = _toImageBytes(thumbBase64, 'thumbnail');
+      final Uint8List img = _toImageBytes(imgBase64, 'image');
+
+      final imageObj = Image.memory(img, fit: BoxFit.cover);
+      final thumbnailObj = Image.memory(thumb, fit: BoxFit.cover);
+
+      terpiez[id] = Terpie(
+        id,
+        name,
+        description,
+        imageObj,
+        thumbnailObj,
+        stats,
+        [DateTime.timestamp()],
+        [loc],
+        imageBytes: img,
+        thumbnailBytes: thumb,
+      );
+      redis.$2.close();
+    }
+
+    await saveState();
+    notifyListeners();
+  }
+
+  Uint8List _toImageBytes(Object? raw, String label) {
+    if (raw is Uint8List) {
+      return raw;
+    }
+
+    if (raw is List<int>) {
+      return Uint8List.fromList(raw);
+    }
+
+    if (raw is String) {
+      try {
+        return base64Decode(raw);
+      } catch (_) {
+        throw FormatException(
+          'Expected $label image bytes, got a String payload',
+        );
+      }
+    }
+
+    throw FormatException(
+      'Expected $label image bytes, got ${raw.runtimeType}',
+    );
   }
 }

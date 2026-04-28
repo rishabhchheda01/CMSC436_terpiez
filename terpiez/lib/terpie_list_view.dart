@@ -1,29 +1,37 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:terpiez/statistics_state.dart';
+import 'package:terpiez/terpie.dart';
 import 'package:terpiez/terpiez_view.dart';
 
 class TerpieView extends StatelessWidget {
-  final List<String> items;
-  final List<IconData> icons;
-  const TerpieView({super.key, required this.items, required this.icons});
+  const TerpieView({super.key});
 
   @override
   Widget build(BuildContext context) {
+    StatisticsState statisticsState = Provider.of<StatisticsState>(
+      context,
+      listen: true,
+    );
+
+    List<MapEntry<String, Terpie>> terpiez = statisticsState.terpiez.entries
+        .toList();
+
     return SafeArea(
       child: ListView.builder(
-        itemCount: items.length,
+        itemCount: terpiez.length,
         itemBuilder: (context, index) {
-          final terpie = items[index];
-          final icon = icons[index];
+          Terpie terpie = terpiez[index].value;
 
           return ListTile(
-            title: Text(terpie),
-            leading: Hero(tag: terpie, child: Icon(icon)),
+            title: Text(terpie.name),
+            leading: Hero(tag: terpie, child: terpie.thumbnail),
             onTap: () {
               Navigator.push(
                 context,
                 MaterialPageRoute(
                   builder: (context) => const TerpiezView(),
-                  settings: RouteSettings(arguments: (terpie, icon)),
+                  settings: RouteSettings(arguments: (terpie)),
                 ),
               );
             },

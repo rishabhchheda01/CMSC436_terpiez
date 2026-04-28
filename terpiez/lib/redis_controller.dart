@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:encrypt_shared_preferences/provider.dart';
 import 'package:flutter/material.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:redis/redis.dart';
 import 'package:terpiez/statistics_state.dart';
 
@@ -13,6 +14,36 @@ class RedisController extends ChangeNotifier {
   final _formKey = GlobalKey<FormState>();
   String user = "";
   String pass = "";
+
+  Map<LatLng, String> terpiezLocations = {};
+
+  Map<LatLng, String> getTerpieLocs() {
+    return terpiezLocations;
+  }
+
+  Future<void> loadTerpieLocs() async {
+    if (terpiezLocations.isNotEmpty) {
+      return;
+    }
+    (Command, RedisConnection) redis = await ensureConnected();
+    final raw = await redis.$1.send_object(['JSON.GET', 'locations', '.']);
+    final decoded = jsonDecode(raw);
+
+    if (decoded is! List) {
+      throw FormatException("Expected JSON Array");
+    }
+
+    for (final item in decoded) {
+      if (item is! Map<String, dynamic>) continue;
+      final id = item['id']?.toString();
+      final lat = (item['lat'] as num?)?.toDouble();
+      final lon = (item['lon'] as num?)?.toDouble();
+
+      if (id == null || lat == null || lon == null) continue;
+      terpiezLocations[LatLng(lat, lon)] = id;
+    }
+    redis.$2.close();
+  }
 
   Future<void> getCredentials(BuildContext context) async {
     await loadCreds();
@@ -127,10 +158,11 @@ class RedisController extends ChangeNotifier {
     return redisCreds;
   }
 
-  Future<Command> ensureConnected() async {
+  Future<(Command, RedisConnection)> ensureConnected() async {
     final creds = await _readStoredCreds();
 
-    _conn?.close();
+    if (_conn != null) _conn?.close();
+
     final conn = RedisConnection();
     _conn = conn;
     final command = await conn.connect('cmsc436-0101-redis.cs.umd.edu', 6380);
@@ -138,18 +170,19 @@ class RedisController extends ChangeNotifier {
     await command.send_object(['AUTH', creds.user, creds.pass]);
     await command.send_nothing();
 
-    return command;
+    return (command, conn);
   }
 
   Future<void> addBackup(StatisticsState stats) async {
-    Command comm = await ensureConnected();
+    (Command, RedisConnection) redis = await ensureConnected();
     final creds = await _readStoredCreds();
 
     final backup = {stats.userId: stats.terpiez};
 
     final jsonStr = jsonEncode(backup);
 
-    comm.send_object(["JSON.SET", creds.user, '.', jsonStr]);
+    redis.$1.send_object(["JSON.SET", creds.user, '.', jsonStr]);
+    redis.$2.close();
   }
 
   @override
