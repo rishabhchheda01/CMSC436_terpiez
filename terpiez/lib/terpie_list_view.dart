@@ -25,7 +25,10 @@ class TerpieView extends StatelessWidget {
 
           return ListTile(
             title: Text(terpie.name),
-            leading: Hero(tag: terpie, child: terpie.thumbnail),
+            leading: Hero(
+              tag: terpie.id,
+              child: TerpieImageLoader(terpie: terpie),
+            ),
             onTap: () {
               Navigator.push(
                 context,
@@ -38,6 +41,26 @@ class TerpieView extends StatelessWidget {
           );
         },
       ),
+    );
+  }
+}
+
+class TerpieImageLoader extends StatelessWidget {
+  final Terpie terpie;
+
+  const TerpieImageLoader({required this.terpie, super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<Image>(
+      future: terpie.getThumbnailImage(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.done &&
+            snapshot.hasData) {
+          return snapshot.data!;
+        }
+        return Container(width: 56, height: 56, color: Colors.grey[300]);
+      },
     );
   }
 }

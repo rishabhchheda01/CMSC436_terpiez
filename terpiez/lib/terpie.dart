@@ -1,33 +1,51 @@
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:terpiez/file_handler.dart';
 
 class Terpie {
   Terpie(
     this.id,
     this.name,
     this.description,
-    this.image,
-    this.thumbnail,
     this.stats,
     this.timestamps,
     this.locations, {
-    this.imageBytes,
-    this.thumbnailBytes,
+    this.imagePath,
+    this.thumbnailPath,
   });
 
   String id;
   String name;
   String description;
-  Image image;
-  Image thumbnail;
-  Uint8List? imageBytes;
-  Uint8List? thumbnailBytes;
+  String? imagePath;
+  String? thumbnailPath;
   Map<String, int> stats;
   List<DateTime> timestamps;
   List<LatLng> locations;
+
+  /// Get Image widget from thumbnail file, or empty placeholder if not available
+  Future<Image> getThumbnailImage() async {
+    if (thumbnailPath != null) {
+      final bytes = await FileHandler.loadImage(thumbnailPath);
+      if (bytes != null) {
+        return Image.memory(bytes, fit: BoxFit.cover);
+      }
+    }
+    return Image.memory(Uint8List(0), fit: BoxFit.cover);
+  }
+
+  /// Get Image widget from full image file, or empty placeholder if not available
+  Future<Image> getFullImage() async {
+    if (imagePath != null) {
+      final bytes = await FileHandler.loadImage(imagePath);
+      if (bytes != null) {
+        return Image.memory(bytes, fit: BoxFit.cover);
+      }
+    }
+    return Image.memory(Uint8List(0), fit: BoxFit.cover);
+  }
 
   factory Terpie.fromJson(Map<String, dynamic> json) {
     final rawTimestampData = json['timestamps'];
@@ -54,32 +72,15 @@ class Terpie {
       (k, v) => MapEntry(k, (v as num).toInt()),
     );
 
-    // Deserialize image bytes from base64
-    Uint8List? imageBytes;
-    Image? imageWidget;
-    if (json['imageBytes'] is String) {
-      imageBytes = base64Decode(json['imageBytes'] as String);
-      imageWidget = Image.memory(imageBytes, fit: BoxFit.cover);
-    }
-
-    Uint8List? thumbnailBytes;
-    Image? thumbnailWidget;
-    if (json['thumbnailBytes'] is String) {
-      thumbnailBytes = base64Decode(json['thumbnailBytes'] as String);
-      thumbnailWidget = Image.memory(thumbnailBytes, fit: BoxFit.cover);
-    }
-
     return Terpie(
       json['id'] as String,
       json['name'] as String,
       (json['description'] ?? '').toString(),
-      imageWidget ?? Image.memory(Uint8List(0), fit: BoxFit.cover),
-      thumbnailWidget ?? Image.memory(Uint8List(0), fit: BoxFit.cover),
       stats,
       timestamps,
       locations,
-      imageBytes: imageBytes,
-      thumbnailBytes: thumbnailBytes,
+      imagePath: json['imagePath'] as String?,
+      thumbnailPath: json['thumbnailPath'] as String?,
     );
   }
 
@@ -87,10 +88,8 @@ class Terpie {
     'id': id,
     'name': name,
     'description': description,
-    'imageBytes': imageBytes != null ? base64Encode(imageBytes!) : null,
-    'thumbnailBytes': thumbnailBytes != null
-        ? base64Encode(thumbnailBytes!)
-        : null,
+    'imagePath': imagePath,
+    'thumbnailPath': thumbnailPath,
     'stats': stats,
     'timestamps': timestamps.map((t) => t.toIso8601String()).toList(),
     'locations': locations

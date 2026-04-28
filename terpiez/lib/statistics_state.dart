@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:redis/redis.dart';
 import 'package:terpiez/redis_controller.dart';
 import 'package:terpiez/terpie.dart';
+import 'package:terpiez/file_handler.dart';
 import 'package:uuid/uuid.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -123,20 +124,19 @@ class StatisticsState extends ChangeNotifier {
       final Uint8List thumb = _toImageBytes(thumbBase64, 'thumbnail');
       final Uint8List img = _toImageBytes(imgBase64, 'image');
 
-      final imageObj = Image.memory(img, fit: BoxFit.cover);
-      final thumbnailObj = Image.memory(thumb, fit: BoxFit.cover);
+      // Save images locally
+      final thumbnailPath = await FileHandler.saveImage(id, thumb, 'thumbnail');
+      final imagePath = await FileHandler.saveImage(id, img, 'full');
 
       terpiez[id] = Terpie(
         id,
         name,
         description,
-        imageObj,
-        thumbnailObj,
         stats,
         [DateTime.timestamp()],
         [loc],
-        imageBytes: img,
-        thumbnailBytes: thumb,
+        imagePath: imagePath,
+        thumbnailPath: thumbnailPath,
       );
       redis.$2.close();
     }

@@ -32,12 +32,27 @@ class TerpiezView extends StatelessWidget {
                   LayoutBuilder(
                     builder: (context, constraint) {
                       return Hero(
-                        tag: terpie.name,
-                        child: Image.memory(
-                          terpie.imageBytes!,
-                          height: orientation == Orientation.portrait
-                              ? constraint.biggest.shortestSide / 2
-                              : constraint.biggest.shortestSide / 1.5,
+                        tag: terpie.id,
+                        child: FutureBuilder<Image>(
+                          future: terpie.getFullImage(),
+                          builder: (context, snapshot) {
+                            if (snapshot.connectionState ==
+                                    ConnectionState.done &&
+                                snapshot.hasData) {
+                              return SizedBox(
+                                height: orientation == Orientation.portrait
+                                    ? constraint.biggest.shortestSide / 2
+                                    : constraint.biggest.shortestSide / 1.5,
+                                child: snapshot.data,
+                              );
+                            }
+                            return SizedBox(
+                              height: orientation == Orientation.portrait
+                                  ? constraint.biggest.shortestSide / 2
+                                  : constraint.biggest.shortestSide / 1.5,
+                              child: Center(child: CircularProgressIndicator()),
+                            );
+                          },
                         ),
                       );
                     },

@@ -59,121 +59,56 @@ class _MapScreenState extends State<MapViewer> {
         point.longitude,
       );
       if (distanceToClosest > dist) {
-        distanceToClosest = dist;
-        locOfClosest = point;
+        setState(() {
+          distanceToClosest = dist;
+          locOfClosest = point;
+        });
       }
     }
   }
 
   Future<void> _initLocation() async {
-    try {
-      PermissionStatus status = await Permission.locationWhenInUse.status;
+    // Check and request for permission
+    PermissionStatus status = await Permission.locationWhenInUse.status;
 
-      if (status.isDenied || status.isRestricted) {
-        status = await Permission.locationWhenInUse.request();
-      }
+    if (status.isDenied || status.isRestricted) {
+      status = await Permission.locationWhenInUse.request();
+    }
 
-      if (status.isPermanentlyDenied) {
-        await openAppSettings();
-        if (mounted) {
-          setState(() {
-            _locationError = 'Location permission is required to use Search.';
-          });
-        }
-        return;
-      }
+    if (status.isPermanentlyDenied) {
+      await openAppSettings();
+      return;
+    }
 
+    if (!(await Geolocator.isLocationServiceEnabled())) {
+      Geolocator.openLocationSettings();
       if (!(await Geolocator.isLocationServiceEnabled())) {
-        await Geolocator.openLocationSettings();
-        if (!(await Geolocator.isLocationServiceEnabled())) {
-          if (mounted) {
-            setState(() {
-              _locationError = 'Location services are turned off.';
-            });
-          }
-          return;
-        }
-      }
-
-      Position? curr;
-      try {
-        curr = await Geolocator.getCurrentPosition(
-          locationSettings: const LocationSettings(
-            accuracy: LocationAccuracy.high,
-          ),
-        );
-      } catch (error) {
-        debugPrint('getCurrentPosition failed: $error');
-        curr = await Geolocator.getLastKnownPosition();
-      }
-
-      if (!mounted) return;
-
-      if (curr == null) {
-        setState(() {
-          _locationError = 'Unable to determine your current location.';
-        });
         return;
-      }
-
-      final resolvedPosition = curr;
-
-      setState(() {
-        _currPos = LatLng(
-          resolvedPosition.latitude,
-          resolvedPosition.longitude,
-        );
-        _recalculateClosestDistance();
-      });
-
-      await _positionSubscription?.cancel();
-      try {
-        _positionSubscription =
-            Geolocator.getPositionStream(
-              locationSettings: const LocationSettings(
-                accuracy: LocationAccuracy.medium,
-              ),
-            ).listen(
-              (Position pos) {
-                if (!mounted) return;
-                setState(() {
-                  _currPos = LatLng(pos.latitude, pos.longitude);
-                  _recalculateClosestDistance();
-                });
-                if (_isMapReady) {
-                  _controller.moveAndRotate(_currPos!, 19, 0.0);
-                }
-              },
-              onError: (Object error, StackTrace stackTrace) {
-                debugPrint('Location stream failed: $error');
-                _positionSubscription?.cancel();
-                _positionSubscription = null;
-                if (mounted) {
-                  setState(() {
-                    _locationError =
-                        'Live location updates stopped. Using the last known position.';
-                  });
-                }
-              },
-              cancelOnError: true,
-            );
-      } catch (error) {
-        debugPrint('getPositionStream failed: $error');
-        if (mounted) {
-          setState(() {
-            _locationError =
-                'Live location updates are unavailable on this device.';
-          });
-        }
-      }
-    } catch (error) {
-      debugPrint('Location initialization failed: $error');
-      if (mounted) {
-        setState(() {
-          _locationError = 'Could not initialize location services.';
-        });
       }
     }
+
+    // Get current position
+    Position curr = await Geolocator.getCurrentPosition(
+      locationSettings: LocationSettings(accuracy: LocationAccuracy.high),
+    );
+
+    setState(() {
+      _currPos = LatLng(curr.latitude, curr.longitude);
+      _recalculateClosestDistance();
+    });
+
+    // Get location stream
+    Geolocator.getPositionStream(
+      locationSettings: LocationSettings(accuracy: LocationAccuracy.high),
+    ).listen((Position pos) {
+      setState(() {
+        _currPos = LatLng(pos.latitude, pos.longitude);
+        _recalculateClosestDistance();
+      });
+      if (_isMapReady) {
+        _fitMapToBothPoints();
+      }
+    });
   }
 
   List<LatLng> _buildCirclePoints(LatLng center, int radius) {
@@ -199,6 +134,28 @@ class _MapScreenState extends State<MapViewer> {
     }
 
     return points;
+  }
+
+  void _fitMapToBothPoints() {
+    if (_currPos == null || locOfClosest == null) return;
+
+    double latDiff = (_currPos!.latitude - locOfClosest!.latitude);
+    double longDiff = (_currPos!.longitude - locOfClosest!.longitude);
+
+    final newPoint = LatLng(
+      (_currPos!.latitude + (latDiff)),
+      _currPos!.longitude + (longDiff),
+    );
+
+    final bounds = LatLngBounds(newPoint, locOfClosest!);
+
+    _controller.fitCamera(
+      CameraFit.bounds(
+        bounds: bounds,
+        padding: const EdgeInsets.all(20.0),
+        maxZoom: 19.0,
+      ),
+    );
   }
 
   void _initTerpiez() async {
@@ -314,12 +271,11 @@ class _MapScreenState extends State<MapViewer> {
                               ),
                             ),
                           ),
-                          ...terpieLocations.keys.map((LatLng point) {
-                            return Marker(
-                              point: point,
+                          if (locOfClosest != null)
+                            Marker(
+                              point: locOfClosest!,
                               child: const Icon(Icons.location_on_sharp),
-                            );
-                          }),
+                            ),
                         ],
                       ),
                     ],
@@ -352,6 +308,8 @@ class _MapScreenState extends State<MapViewer> {
                                 );
                                 setState(() {
                                   terpieLocations.remove(locOfClosest);
+                                  locOfClosest = null;
+                                  _recalculateClosestDistance();
                                 });
                               }
                             : null,
