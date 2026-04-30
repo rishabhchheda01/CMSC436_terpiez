@@ -33,8 +33,7 @@ class TerpieView extends StatelessWidget {
               Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (context) => const TerpiezView(),
-                  settings: RouteSettings(arguments: (terpie)),
+                  builder: (context) => TerpiezView(terpie: terpie),
                 ),
               );
             },
