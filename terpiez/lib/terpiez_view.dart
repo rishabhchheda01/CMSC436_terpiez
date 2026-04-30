@@ -40,62 +40,77 @@ class TerpiezView extends StatelessWidget {
         toolbarHeight: 100.0,
       ),
       body: ShaderWidget(
-        child: Center(
-          child: OrientationBuilder(
-            builder: (context, orientation) {
-              return Flex(
-                direction: orientation == Orientation.portrait
-                    ? Axis.vertical
-                    : Axis.horizontal,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  LayoutBuilder(
-                    builder: (context, constraint) {
-                      return Hero(
-                        tag: currentTerpie.id,
-                        child: FutureBuilder<Image>(
-                          future: currentTerpie.getFullImage(),
-                          builder: (context, snapshot) {
-                            if (snapshot.connectionState ==
-                                    ConnectionState.done &&
-                                snapshot.hasData) {
-                              return SizedBox(
-                                width: orientation == Orientation.portrait
-                                    ? constraint.biggest.shortestSide / 2
-                                    : constraint.biggest.shortestSide / 1.5,
-                                child: snapshot.data,
-                              );
-                            }
-                            return SizedBox(
-                              height: orientation == Orientation.portrait
-                                  ? constraint.biggest.shortestSide / 2
-                                  : constraint.biggest.shortestSide / 1.5,
-                              child: Center(child: CircularProgressIndicator()),
-                            );
-                          },
-                        ),
-                      );
-                    },
-                  ),
-
-                  Padding(
-                    padding: EdgeInsets.all(10.0),
-                    child: LayoutBuilder(
-                      builder: (context, constraint) => Container(
-                        width: constraint.biggest.width / 1.5,
-                        padding: EdgeInsets.symmetric(
-                          horizontal: 16.0,
-                          vertical: 8.0,
-                        ),
-                        color: Colors.white,
-                        child: Text(
-                          currentTerpie.description,
-                          style: TextStyle(fontSize: 12.0),
+        child: SafeArea(
+          child: LayoutBuilder(
+            builder: (context, constraint) {
+              return OrientationBuilder(
+                builder: (context, orientation) {
+                  final maxHeight = constraint.maxHeight * 0.4;
+                  return Flex(
+                    direction: orientation == Orientation.portrait
+                        ? Axis.vertical
+                        : Axis.horizontal,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      SizedBox(
+                        height: maxHeight,
+                        child: Flex(
+                          direction: orientation == Orientation.portrait
+                              ? Axis.horizontal
+                              : Axis.vertical,
+                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                          children: [
+                            Hero(
+                              tag: currentTerpie.id,
+                              child: FutureBuilder<Image>(
+                                future: currentTerpie.getFullImage(),
+                                builder: (context, snapshot) {
+                                  if (snapshot.connectionState ==
+                                          ConnectionState.done &&
+                                      snapshot.hasData) {
+                                    return SizedBox(
+                                      width: orientation == Orientation.portrait
+                                          ? constraint.biggest.shortestSide /
+                                                2.5
+                                          : constraint.biggest.shortestSide / 2,
+                                      child: snapshot.data,
+                                    );
+                                  }
+                                  return SizedBox(
+                                    height: orientation == Orientation.portrait
+                                        ? constraint.biggest.shortestSide / 2
+                                        : constraint.biggest.shortestSide / 1.5,
+                                    child: Center(
+                                      child: CircularProgressIndicator(),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ),
-                  ),
-                ],
+
+                      Padding(
+                        padding: EdgeInsets.all(10.0),
+                        child: LayoutBuilder(
+                          builder: (context, constraint) => Container(
+                            width: constraint.biggest.width / 1.5,
+                            padding: EdgeInsets.symmetric(
+                              horizontal: 16.0,
+                              vertical: 8.0,
+                            ),
+                            color: Colors.white,
+                            child: Text(
+                              currentTerpie.description,
+                              style: TextStyle(fontSize: 12.0),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                },
               );
             },
           ),
