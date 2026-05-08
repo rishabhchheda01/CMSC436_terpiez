@@ -228,6 +228,7 @@ class _MapScreenState extends State<MapViewer> {
                       keepAlive: true,
                       onMapReady: () {
                         _isMapReady = true;
+                        _fitMapToBothPoints();
                       },
                     ),
                     children: [
@@ -235,6 +236,9 @@ class _MapScreenState extends State<MapViewer> {
                         urlTemplate:
                             'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                         userAgentPackageName: 'edu.umd.terpiez',
+                        tileProvider: NetworkTileProvider(
+                          cachingProvider: const DisabledMapCachingProvider(),
+                        ),
                       ),
                       PolygonLayer(
                         polygons: [
@@ -274,7 +278,7 @@ class _MapScreenState extends State<MapViewer> {
                           if (locOfClosest != null)
                             Marker(
                               point: locOfClosest!,
-                              child: const Icon(Icons.location_on_sharp),
+                              child: Icon(Icons.location_on_sharp),
                             ),
                         ],
                       ),
@@ -282,6 +286,7 @@ class _MapScreenState extends State<MapViewer> {
                   ),
                 ),
               ),
+
               /* Replace */
               Column(
                 mainAxisAlignment: MainAxisAlignment.center,
