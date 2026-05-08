@@ -19,98 +19,210 @@ class TerpiezView extends StatelessWidget {
     double totLat = 0;
     double totLon = 0;
 
-    for (LatLng loc in currentTerpie.locations) {
+    for (final loc in currentTerpie.locations) {
       totLat += loc.latitude;
       totLon += loc.longitude;
     }
 
-    LatLng mapCenter = LatLng(
-      totLat / currentTerpie.locations.length,
-      totLon / currentTerpie.locations.length,
-    );
+    final hasLocations = currentTerpie.locations.isNotEmpty;
+    final mapCenter = hasLocations
+        ? LatLng(
+            totLat / currentTerpie.locations.length,
+            totLon / currentTerpie.locations.length,
+          )
+        : const LatLng(0, 0);
+    final statsEntries = currentTerpie.stats.entries.toList();
 
     return Scaffold(
       appBar: AppBar(
+        centerTitle: true,
+        backgroundColor: Colors.pink.shade600,
         title: Text(
           currentTerpie.name,
-          style: TextStyle(fontSize: 32.0, letterSpacing: 2.0),
+          style: const TextStyle(fontSize: 40.0, fontWeight: FontWeight.w600),
         ),
-        backgroundColor: const Color.fromARGB(255, 183, 93, 199),
-        centerTitle: true,
-        toolbarHeight: 100.0,
       ),
       body: ShaderWidget(
         child: SafeArea(
           child: LayoutBuilder(
             builder: (context, constraint) {
-              return OrientationBuilder(
-                builder: (context, orientation) {
-                  final maxHeight = constraint.maxHeight * 0.4;
-                  return Flex(
-                    direction: orientation == Orientation.portrait
-                        ? Axis.vertical
-                        : Axis.horizontal,
-                    mainAxisAlignment: MainAxisAlignment.center,
+              return SizedBox(
+                height: constraint.maxHeight,
+                child: Padding(
+                  padding: const EdgeInsets.all(16.0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       SizedBox(
-                        height: maxHeight,
-                        child: Flex(
-                          direction: orientation == Orientation.portrait
-                              ? Axis.horizontal
-                              : Axis.vertical,
-                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                          children: [
-                            Hero(
-                              tag: currentTerpie.id,
-                              child: FutureBuilder<Image>(
-                                future: currentTerpie.getFullImage(),
-                                builder: (context, snapshot) {
-                                  if (snapshot.connectionState ==
-                                          ConnectionState.done &&
-                                      snapshot.hasData) {
-                                    return SizedBox(
-                                      width: orientation == Orientation.portrait
-                                          ? constraint.biggest.shortestSide /
-                                                2.5
-                                          : constraint.biggest.shortestSide / 2,
-                                      child: snapshot.data,
-                                    );
-                                  }
-                                  return SizedBox(
-                                    height: orientation == Orientation.portrait
-                                        ? constraint.biggest.shortestSide / 2
-                                        : constraint.biggest.shortestSide / 1.5,
-                                    child: Center(
-                                      child: CircularProgressIndicator(),
+                        height: constraint.maxHeight * 0.35,
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 16.0),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Padding(
+                                  padding: const EdgeInsets.only(right: 8.0),
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      color: Colors.white.withAlpha(220),
+                                      borderRadius: BorderRadius.circular(16.0),
                                     ),
-                                  );
-                                },
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.circular(16.0),
+                                      child: Hero(
+                                        tag: currentTerpie.id,
+                                        child: FutureBuilder<Image>(
+                                          future: currentTerpie.getFullImage(),
+                                          builder: (context, snapshot) {
+                                            if (snapshot.connectionState ==
+                                                    ConnectionState.done &&
+                                                snapshot.hasData) {
+                                              return Center(
+                                                child: FittedBox(
+                                                  fit: BoxFit.contain,
+                                                  child: snapshot.data,
+                                                ),
+                                              );
+                                            }
+                                            return const Center(
+                                              child:
+                                                  CircularProgressIndicator(),
+                                            );
+                                          },
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               ),
+                              Expanded(
+                                child: Padding(
+                                  padding: const EdgeInsets.only(left: 8.0),
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      color: Colors.white.withAlpha(220),
+                                      borderRadius: BorderRadius.circular(16.0),
+                                    ),
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.circular(16.0),
+                                      child: hasLocations
+                                          ? FlutterMap(
+                                              options: MapOptions(
+                                                initialCenter: mapCenter,
+                                                initialZoom: 19.0,
+                                                keepAlive: false,
+                                              ),
+                                              children: [
+                                                TileLayer(
+                                                  urlTemplate:
+                                                      'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                                                  userAgentPackageName:
+                                                      'edu.umd.terpiez',
+                                                ),
+                                                MarkerLayer(
+                                                  markers: currentTerpie
+                                                      .locations
+                                                      .map(
+                                                        (location) => Marker(
+                                                          point: location,
+                                                          width: 40,
+                                                          height: 40,
+                                                          child: const Icon(
+                                                            Icons.location_on,
+                                                            color: Colors.red,
+                                                            size: 36,
+                                                          ),
+                                                        ),
+                                                      )
+                                                      .toList(),
+                                                ),
+                                              ],
+                                            )
+                                          : Container(
+                                              color: Colors.black12,
+                                              alignment: Alignment.center,
+                                              child: const Text(
+                                                'No capture locations yet',
+                                              ),
+                                            ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      Container(
+                        margin: const EdgeInsets.only(bottom: 16.0),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16.0,
+                          vertical: 12.0,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withAlpha(220),
+                          borderRadius: BorderRadius.circular(16.0),
+                        ),
+                        child: Text(
+                          currentTerpie.description,
+                          style: const TextStyle(fontSize: 12.0),
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16.0,
+                          vertical: 12.0,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withAlpha(220),
+                          borderRadius: BorderRadius.circular(16.0),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              'Stats',
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            const SizedBox(height: 12.0),
+                            GridView.count(
+                              crossAxisCount: 2,
+                              shrinkWrap: true,
+                              physics: const NeverScrollableScrollPhysics(),
+                              mainAxisSpacing: 12.0,
+                              crossAxisSpacing: 12.0,
+                              childAspectRatio: 2.2,
+                              children: List.generate(4, (index) {
+                                final entry = index < statsEntries.length
+                                    ? statsEntries[index]
+                                    : null;
+
+                                return Container(
+                                  alignment: Alignment.center,
+                                  padding: const EdgeInsets.all(12.0),
+                                  decoration: BoxDecoration(
+                                    color: Colors.purple.withAlpha(20),
+                                    borderRadius: BorderRadius.circular(12.0),
+                                    border: Border.all(
+                                      color: Colors.purple.withAlpha(70),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    entry == null
+                                        ? ''
+                                        : '${entry.key}: ${entry.value}',
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(fontSize: 13.0),
+                                  ),
+                                );
+                              }),
                             ),
                           ],
                         ),
                       ),
-
-                      Padding(
-                        padding: EdgeInsets.all(10.0),
-                        child: LayoutBuilder(
-                          builder: (context, constraint) => Container(
-                            width: constraint.biggest.width / 1.5,
-                            padding: EdgeInsets.symmetric(
-                              horizontal: 16.0,
-                              vertical: 8.0,
-                            ),
-                            color: Colors.white,
-                            child: Text(
-                              currentTerpie.description,
-                              style: TextStyle(fontSize: 12.0),
-                            ),
-                          ),
-                        ),
-                      ),
                     ],
-                  );
-                },
+                  ),
+                ),
               );
             },
           ),
