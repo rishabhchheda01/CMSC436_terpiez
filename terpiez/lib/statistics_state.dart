@@ -12,7 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class StatisticsState extends ChangeNotifier {
   int terpiezCount = 0;
-  int? dayCreated;
+  DateTime? dateCreated;
   String? userId;
   Map<String, Terpie> terpiez = {};
   bool isReady = false;
@@ -25,7 +25,10 @@ class StatisticsState extends ChangeNotifier {
     final pref = await SharedPreferences.getInstance();
 
     await pref.setString('UserId', userId ?? '');
-    await pref.setInt('DayCreated', dayCreated ?? DateTime.now().day);
+    await pref.setString(
+      'DateCreated',
+      dateCreated?.toIso8601String() ?? DateTime.now().toIso8601String(),
+    );
     await pref.setInt('TerpieCount', terpiezCount);
 
     final encodedTerpiez = terpiez.entries
@@ -38,10 +41,10 @@ class StatisticsState extends ChangeNotifier {
   Future<void> setVars() async {
     final pref = await SharedPreferences.getInstance();
 
-    final savedDay = pref.getInt('DayCreated');
-    if (savedDay != null) {
+    final savedDate = pref.getString('DateCreated');
+    if (savedDate != null) {
       userId = pref.getString('UserId');
-      dayCreated = savedDay;
+      dateCreated = DateTime.tryParse(savedDate);
       terpiezCount = pref.getInt('TerpieCount') ?? 0;
 
       final savedTerpiez = pref.getStringList('TerpieList') ?? <String>[];
@@ -65,7 +68,7 @@ class StatisticsState extends ChangeNotifier {
       );
     } else {
       userId = const Uuid().v4();
-      dayCreated = DateTime.now().day;
+      dateCreated = DateTime.now();
       terpiezCount = 0;
       terpiez = <String, Terpie>{};
 

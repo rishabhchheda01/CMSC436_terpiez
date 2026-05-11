@@ -14,7 +14,9 @@ class Statistics extends StatelessWidget {
     }
 
     final numTerpiez = statisticState.terpiezCount;
-    final daysActive = DateTime.now().day - statisticState.dayCreated!;
+    final daysActive = DateTime.now()
+        .difference(statisticState.dateCreated!)
+        .inDays;
     final user = statisticState.userId;
 
     return SafeArea(
