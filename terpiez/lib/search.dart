@@ -317,6 +317,10 @@ class _MapScreenState extends State<MapViewer> {
                                   terpieLocations[locOfClosest]!,
                                 );
                                 if (!mounted) return;
+                                await redisController.addBackup(
+                                  statisticsState,
+                                );
+                                if (!mounted) return;
                                 setState(() {
                                   terpieLocations.remove(locOfClosest);
                                   locOfClosest = null;

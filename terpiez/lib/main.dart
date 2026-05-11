@@ -49,7 +49,13 @@ class _TerpiezHomePageState extends State<TerpiezHomePage> {
       context,
       listen: false,
     );
-    redisController.getCredentials(context);
+    final statisticsState = Provider.of<StatisticsState>(
+      context,
+      listen: false,
+    );
+    redisController.getCredentials(context).then((_) {
+      redisController.addBackup(statisticsState);
+    });
   }
 
   @override
