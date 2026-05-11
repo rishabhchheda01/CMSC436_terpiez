@@ -80,7 +80,7 @@ class RedisController extends ChangeNotifier {
                       },
                     ),
                     TextFormField(
-                      // obscureText: true,
+                      obscureText: true,
                       decoration: const InputDecoration(hintText: "Password:"),
                       validator: (value) {
                         if (null == value || value.isEmpty) {
