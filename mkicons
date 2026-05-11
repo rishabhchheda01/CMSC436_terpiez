@@ -1,0 +1,69 @@
+#! /bin/bash
+
+if [ $# -lt 2 ]
+then
+  echo "Usage: $0 <image file> <flutter project dir>" >&2
+  exit 1
+fi
+
+if ( ! hash convert )
+then
+  echo "Did not find ImageMagick convert utility"
+  exit 1
+fi
+
+basefile=$1
+projdir=$2
+
+if [ ! -f $basefile ]
+then
+  echo "Did not find image file $basefile" >&2
+  exit 1
+fi
+
+if [ ! -d $projdir ]
+then
+  echo "Did not find directory $projdir" >&2
+  exit 1
+fi
+
+# Android icons
+adir="${projdir}/android/app/src/main/res"
+if [ -d $adir ]
+then
+  echo "Creating icons for Android"
+  convert ${basefile} -resize 48x48 ${adir}/mipmap-mdpi/ic_launcher.png
+  convert ${basefile} -resize 72x72 ${adir}/mipmap-hdpi/ic_launcher.png
+  convert ${basefile} -resize 96x96 ${adir}/mipmap-xhdpi/ic_launcher.png
+  convert ${basefile} -resize 144x144 ${adir}/mipmap-xxhdpi/ic_launcher.png
+  convert ${basefile} -resize 192x192 ${adir}/mipmap-xxxhdpi/ic_launcher.png
+else
+  echo "No Android configuration found"
+fi
+
+# iOS icons
+idir="${projdir}/ios/Runner/Assets.xcassets/AppIcon.appiconset"
+if [ -d $idir ]
+then
+  echo "Creating icons for iOS"
+  convert ${basefile} -resize 20x20 ${idir}/Icon-App-20x20@1x.png
+  convert ${basefile} -resize 29x29 ${idir}/Icon-App-29x29@1x.png
+  convert ${basefile} -resize 40x40 ${idir}/Icon-App-40x40@1x.png
+  convert ${basefile} -resize 76x76 ${idir}/Icon-App-76x76@1x.png
+  convert ${basefile} -resize 1024x1024 ${idir}/Icon-App-1024x1024@1x.png
+
+  cp ${idir}/Icon-App-40x40@1x.png ${idir}/Icon-App-20x20@2x.png
+  convert ${basefile} -resize 58x58 ${idir}/Icon-App-29x29@2x.png
+  convert ${basefile} -resize 80x80 ${idir}/Icon-App-40x40@2x.png
+  convert ${basefile} -resize 120x120 ${idir}/Icon-App-60x60@2x.png
+  convert ${basefile} -resize 152x152 ${idir}/Icon-App-76x76@2x.png
+  convert ${basefile} -resize 167x167 ${idir}/Icon-App-83.5x83.5@2x.png
+
+  convert ${basefile} -resize 60x60 ${idir}/Icon-App-20x20@3x.png
+  convert ${basefile} -resize 87x87 ${idir}/Icon-App-29x29@3x.png
+  cp ${idir}/Icon-App-60x60@2x.png ${idir}/Icon-App-40x40@3x.png
+  convert ${basefile} -resize 180x180 ${idir}/Icon-App-60x60@3x.png
+else
+  echo "No iOS configuration found"
+fi
+
