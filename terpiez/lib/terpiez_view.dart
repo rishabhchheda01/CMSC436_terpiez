@@ -53,7 +53,7 @@ class TerpiezView extends StatelessWidget {
             ? FlutterMap(
                 options: MapOptions(
                   initialCenter: mapCenter,
-                  initialZoom: 19.0,
+                  initialZoom: 16.0,
                   keepAlive: false,
                 ),
                 children: [
