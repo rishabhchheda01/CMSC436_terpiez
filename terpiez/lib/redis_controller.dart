@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:encrypt_shared_preferences/provider.dart';
 import 'package:flutter/material.dart';
@@ -7,6 +8,7 @@ import 'package:terpiez/statistics_state.dart';
 
 class RedisController extends ChangeNotifier {
   static const String _storageKey = 'slgiuebjvcodalvf';
+  static const Duration _connectionTimeout = Duration(seconds: 1);
 
   bool redisCreds = false;
   RedisConnection? _conn;
@@ -25,24 +27,28 @@ class RedisController extends ChangeNotifier {
     if (terpiezLocations.isNotEmpty) {
       return;
     }
-    (Command, RedisConnection) redis = await ensureConnected();
-    final raw = await redis.$1.send_object(['JSON.GET', 'locations', '.']);
-    final decoded = jsonDecode(raw);
+    final redis = await ensureConnected();
 
-    if (decoded is! List) {
-      throw FormatException("Expected JSON Array");
+    try {
+      final raw = await redis.$1.send_object(['JSON.GET', 'locations', '.']);
+      final decoded = jsonDecode(raw);
+
+      if (decoded is! List) {
+        throw FormatException("Expected JSON Array");
+      }
+
+      for (final item in decoded) {
+        if (item is! Map<String, dynamic>) continue;
+        final id = item['id']?.toString();
+        final lat = (item['lat'] as num?)?.toDouble();
+        final lon = (item['lon'] as num?)?.toDouble();
+
+        if (id == null || lat == null || lon == null) continue;
+        terpiezLocations[LatLng(lat, lon)] = id;
+      }
+    } finally {
+      redis.$2.close();
     }
-
-    for (final item in decoded) {
-      if (item is! Map<String, dynamic>) continue;
-      final id = item['id']?.toString();
-      final lat = (item['lat'] as num?)?.toDouble();
-      final lon = (item['lon'] as num?)?.toDouble();
-
-      if (id == null || lat == null || lon == null) continue;
-      terpiezLocations[LatLng(lat, lon)] = id;
-    }
-    redis.$2.close();
   }
 
   Future<void> getCredentials(BuildContext context) async {
@@ -159,30 +165,72 @@ class RedisController extends ChangeNotifier {
   }
 
   Future<(Command, RedisConnection)> ensureConnected() async {
+    final redis = await _connectAndAuthenticate();
+
+    _conn?.close();
+    _conn = redis.$2;
+    return redis;
+  }
+
+  Future<bool> probeConnection() async {
+    try {
+      final redis = await _connectAndAuthenticate();
+      redis.$2.close();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<(Command, RedisConnection)> _connectAndAuthenticate() async {
     final creds = await _readStoredCreds();
 
-    if (_conn != null) _conn?.close();
-
     final conn = RedisConnection();
-    _conn = conn;
-    final command = await conn.connect('cmsc436-0101-redis.cs.umd.edu', 6380);
+    try {
+      final command = await conn
+          .connect('cmsc436-0101-redis.cs.umd.edu', 6380)
+          .timeout(
+            _connectionTimeout,
+            onTimeout: () {
+              throw TimeoutException('Connection timeout');
+            },
+          );
 
-    await command.send_object(['AUTH', creds.user, creds.pass]);
-    await command.send_nothing();
+      await command
+          .send_object(['AUTH', creds.user, creds.pass])
+          .timeout(
+            _connectionTimeout,
+            onTimeout: () {
+              throw TimeoutException('Connection timeout');
+            },
+          );
+      await command.send_nothing()!.timeout(
+        _connectionTimeout,
+        onTimeout: () {
+          throw TimeoutException('Connection timeout');
+        },
+      );
 
-    return (command, conn);
+      return (command, conn);
+    } catch (_) {
+      conn.close();
+      rethrow;
+    }
   }
 
   Future<void> addBackup(StatisticsState stats) async {
-    (Command, RedisConnection) redis = await ensureConnected();
+    final redis = await ensureConnected();
     final creds = await _readStoredCreds();
 
     final backup = {stats.userId: stats.terpiez};
 
     final jsonStr = jsonEncode(backup);
 
-    redis.$1.send_object(["JSON.SET", creds.user, '.', jsonStr]);
-    redis.$2.close();
+    try {
+      await redis.$1.send_object(["JSON.SET", creds.user, '.', jsonStr]);
+    } finally {
+      redis.$2.close();
+    }
   }
 
   @override

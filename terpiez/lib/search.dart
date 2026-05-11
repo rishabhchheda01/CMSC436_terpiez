@@ -6,7 +6,10 @@ import 'package:latlong2/latlong.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
 import 'package:terpiez/redis_controller.dart';
+import 'package:terpiez/catch_dialog.dart';
+import 'package:terpiez/connectivity_monitor.dart';
 import 'dart:math' as math;
+import 'package:sensors_plus/sensors_plus.dart';
 
 import 'package:terpiez/statistics_state.dart';
 
@@ -20,19 +23,23 @@ class MapViewer extends StatefulWidget {
 class _MapScreenState extends State<MapViewer> {
   final MapController _controller = MapController();
   StreamSubscription<Position>? _positionSubscription;
+  StreamSubscription<AccelerometerEvent>? _accelerometerSubscription;
   bool _isMapReady = false;
   bool _terpiesLoaded = false;
   bool _didInitTerpiez = false;
+  bool _isCatching = false;
   LatLng? _currPos;
   String? _locationError;
   Map<LatLng, String> terpieLocations = {};
   double distanceToClosest = double.infinity;
   LatLng? locOfClosest;
+  static const double _shakeThreshold = 10.0; // m/s^2
 
   @override
   void initState() {
     super.initState();
     _initLocation();
+    _initShakeDetection();
   }
 
   @override
@@ -41,6 +48,102 @@ class _MapScreenState extends State<MapViewer> {
     if (!_didInitTerpiez) {
       _didInitTerpiez = true;
       _initTerpiez();
+    }
+  }
+
+  void _initShakeDetection() {
+    _accelerometerSubscription = accelerometerEventStream().listen((
+      AccelerometerEvent event,
+    ) {
+      final double magnitude = math.sqrt(
+        event.x * event.x + event.y * event.y + event.z * event.z,
+      );
+
+      // Trigger catch on shake if conditions are met
+      if (magnitude >= _shakeThreshold &&
+          distanceToClosest <= 10.0 &&
+          !_isCatching &&
+          locOfClosest != null) {
+        _performCatch();
+      }
+    });
+  }
+
+  Future<void> _performCatch() async {
+    if (_isCatching) return;
+
+    setState(() {
+      _isCatching = true;
+    });
+
+    try {
+      final statisticsState = Provider.of<StatisticsState>(
+        context,
+        listen: false,
+      );
+      final redisController = Provider.of<RedisController>(
+        context,
+        listen: false,
+      );
+      final connectivityMonitor = Provider.of<ConnectivityMonitor>(
+        context,
+        listen: false,
+      );
+
+      // Check connectivity - only proceed if connected
+      if (!connectivityMonitor.isConnected) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Cannot catch: Not connected to Redis'),
+            backgroundColor: Colors.red,
+            duration: Duration(seconds: 2),
+          ),
+        );
+        setState(() {
+          _isCatching = false;
+        });
+        return;
+      }
+
+      await statisticsState.catchTerpie(
+        redisController,
+        locOfClosest!,
+        terpieLocations[locOfClosest]!,
+      );
+
+      if (!mounted) return;
+
+      // Show catch dialog
+      final terpie = statisticsState.terpiez[terpieLocations[locOfClosest]!];
+      if (terpie != null) {
+        await showCatchDialog(context, terpie);
+      }
+
+      await redisController.addBackup(statisticsState);
+
+      if (!mounted) return;
+
+      setState(() {
+        terpieLocations.remove(locOfClosest);
+        locOfClosest = null;
+        _recalculateClosestDistance();
+      });
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Error catching Terpie: $e'),
+          backgroundColor: Colors.red,
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isCatching = false;
+        });
+      }
     }
   }
 
@@ -121,20 +224,12 @@ class _MapScreenState extends State<MapViewer> {
     final List<LatLng> points = [];
 
     for (int i = 0; i <= segments; i++) {
-      final double angle =
-          2 * math.pi * i / segments; // circumference / num of segments.
-
-      // 111320 is the number of meters in 1 degree lat or long
-      // math.cos for points around the circle
+      final double angle = 2 * math.pi * i / segments;
       final double dLat = (radius / 111320) * math.cos(angle);
-
-      // meters for 1 deg long will decrease while moving away from equator
-      // math.cos for correction of change of length moving away from equator
       final double dLng =
           (radius / (111320 * math.cos(center.latitude * math.pi / 180))) *
           math.sin(angle);
 
-      // Add points to the list to return
       points.add(LatLng(center.latitude + dLat, center.longitude + dLng));
     }
 
@@ -184,12 +279,74 @@ class _MapScreenState extends State<MapViewer> {
     });
   }
 
+  Widget _buildShakeIndicator(bool terpieInRange) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final textWidth = constraints.maxWidth * 0.75;
+
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: terpieInRange ? Colors.orange : Colors.grey[300],
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: terpieInRange
+                    ? [
+                        BoxShadow(
+                          color: Colors.orange.withAlpha(150),
+                          blurRadius: 10,
+                          spreadRadius: 2,
+                        ),
+                      ]
+                    : [],
+              ),
+              child: Column(
+                children: [
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: textWidth,
+                    child: Text(
+                      terpieInRange ? 'Terpie in range!' : 'Searching...',
+                      style: TextStyle(
+                        color: terpieInRange ? Colors.white : Colors.grey[700],
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                  if (terpieInRange) ...[
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Shake your device to catch!',
+                      style: TextStyle(color: Colors.white, fontSize: 12),
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20.0),
+              child: Text(
+                _isCatching
+                    ? 'Catching...'
+                    : 'Distance: ${distanceToClosest.toStringAsFixed(1)} m',
+                style: Theme.of(context).textTheme.titleMedium,
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final statisticsState = Provider.of<StatisticsState>(context, listen: true);
-
-    final redisController = Provider.of<RedisController>(context, listen: true);
-
     if (_locationError != null) {
       return SafeArea(
         child: Center(
@@ -205,13 +362,12 @@ class _MapScreenState extends State<MapViewer> {
       );
     }
 
-    final String distanceLabel = distanceToClosest.isFinite
-        ? distanceToClosest.toStringAsFixed(1)
-        : '<UNDEFINED>';
-
     if (_currPos == null || !_terpiesLoaded) {
       return const Center(child: CircularProgressIndicator());
     }
+
+    final bool terpieInRange =
+        distanceToClosest <= 10.0 && locOfClosest != null;
 
     return SafeArea(
       child: OrientationBuilder(
@@ -224,7 +380,7 @@ class _MapScreenState extends State<MapViewer> {
             children: [
               Expanded(
                 child: Padding(
-                  padding: EdgeInsets.all(10.0),
+                  padding: const EdgeInsets.all(10.0),
                   child: FlutterMap(
                     mapController: _controller,
                     options: MapOptions(
@@ -247,7 +403,7 @@ class _MapScreenState extends State<MapViewer> {
                       ),
                       PolygonLayer(
                         polygons: [
-                          //Accuracy Cirle
+                          // Accuracy circle
                           Polygon(
                             points: _buildCirclePoints(_currPos!, 15),
                             color: Colors.blue.withAlpha(77),
@@ -283,7 +439,13 @@ class _MapScreenState extends State<MapViewer> {
                           if (locOfClosest != null)
                             Marker(
                               point: locOfClosest!,
-                              child: Icon(Icons.location_on_sharp),
+                              child: terpieInRange
+                                  ? Icon(
+                                      Icons.location_on_sharp,
+                                      color: Colors.orange,
+                                      size: 36,
+                                    )
+                                  : const Icon(Icons.location_on_sharp),
                             ),
                         ],
                       ),
@@ -291,86 +453,12 @@ class _MapScreenState extends State<MapViewer> {
                   ),
                 ),
               ),
-
-              /* Replace */
               Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Padding(
-                    padding: EdgeInsets.all(20.0),
-                    child: Text(
-                      'The closest Terpie is $distanceLabel m away!',
-                      style: Theme.of(context).textTheme.titleMedium,
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                  LayoutBuilder(
-                    builder: (context, constraint) {
-                      final bool valid = (distanceToClosest <= 10.0);
-
-                      return TextButton(
-                        onPressed: valid
-                            ? () async {
-                                await statisticsState.catchTerpie(
-                                  redisController,
-                                  locOfClosest!,
-                                  terpieLocations[locOfClosest]!,
-                                );
-                                if (!mounted) return;
-                                await redisController.addBackup(
-                                  statisticsState,
-                                );
-                                if (!mounted) return;
-                                setState(() {
-                                  terpieLocations.remove(locOfClosest);
-                                  locOfClosest = null;
-                                  _recalculateClosestDistance();
-                                });
-                              }
-                            : null,
-                        style: ButtonStyle(
-                          padding:
-                              WidgetStateProperty<EdgeInsetsGeometry>.fromMap(
-                                <WidgetStatesConstraint, EdgeInsetsGeometry>{
-                                  WidgetState.any: EdgeInsetsGeometry.all(10),
-                                },
-                              ),
-
-                          backgroundColor: WidgetStateColor.fromMap(
-                            <WidgetStatesConstraint, Color>{
-                              WidgetState.any: valid
-                                  ? Colors.orangeAccent.withAlpha(200)
-                                  : Colors.grey.shade400,
-                            },
-                          ),
-
-                          foregroundColor: WidgetStateColor.fromMap(
-                            <WidgetStatesConstraint, Color>{
-                              WidgetState.any: valid
-                                  ? Colors.black
-                                  : Colors.grey.shade700,
-                            },
-                          ),
-
-                          side: WidgetStateBorderSide.fromMap(
-                            <WidgetStatesConstraint, BorderSide?>{
-                              WidgetState.any: valid
-                                  ? BorderSide(width: 2)
-                                  : BorderSide(color: Colors.grey.shade400),
-                            },
-                          ),
-
-                          fixedSize: WidgetStateProperty.fromMap(
-                            <WidgetStatesConstraint, Size?>{
-                              WidgetState.any: Size.fromWidth(
-                                constraint.maxWidth * 0.75,
-                              ),
-                            },
-                          ),
-                        ),
-                        child: Text("Capture!"),
-                      );
-                    },
+                    padding: const EdgeInsets.all(20.0),
+                    child: _buildShakeIndicator(terpieInRange),
                   ),
                 ],
               ),
@@ -384,6 +472,7 @@ class _MapScreenState extends State<MapViewer> {
   @override
   void dispose() {
     _positionSubscription?.cancel();
+    _accelerometerSubscription?.cancel();
     super.dispose();
   }
 }

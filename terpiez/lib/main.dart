@@ -5,6 +5,10 @@ import 'package:terpiez/search.dart';
 import 'package:terpiez/statistics.dart';
 import 'package:terpiez/statistics_state.dart';
 import 'package:terpiez/terpie_list_view.dart';
+import 'package:terpiez/connectivity_monitor.dart';
+
+final GlobalKey<ScaffoldMessengerState> scaffoldMessengerKey =
+    GlobalKey<ScaffoldMessengerState>();
 
 void main() {
   runApp(
@@ -12,6 +16,15 @@ void main() {
       providers: [
         ChangeNotifierProvider(create: (context) => StatisticsState()),
         ChangeNotifierProvider(create: (context) => RedisController()),
+        ChangeNotifierProvider(
+          create: (context) => ConnectivityMonitor(
+            redisController: Provider.of<RedisController>(
+              context,
+              listen: false,
+            ),
+            scaffoldMessengerKey: scaffoldMessengerKey,
+          ),
+        ),
       ],
       child: const TerpiezApp(),
     ),
@@ -24,6 +37,7 @@ class TerpiezApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      scaffoldMessengerKey: scaffoldMessengerKey,
       title: 'Terpiez',
       theme: ThemeData(
         colorScheme: .fromSeed(seedColor: const Color.fromARGB(255, 147, 8, 8)),
@@ -53,8 +67,15 @@ class _TerpiezHomePageState extends State<TerpiezHomePage> {
       context,
       listen: false,
     );
+    final connectivityMonitor = Provider.of<ConnectivityMonitor>(
+      context,
+      listen: false,
+    );
+
     redisController.getCredentials(context).then((_) {
       redisController.addBackup(statisticsState);
+      // Start monitoring connectivity after credentials are loaded
+      connectivityMonitor.startMonitoring();
     });
   }
 
