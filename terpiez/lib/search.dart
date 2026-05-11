@@ -70,9 +70,11 @@ class _MapScreenState extends State<MapViewer> {
   Future<void> _initLocation() async {
     // Check and request for permission
     PermissionStatus status = await Permission.locationWhenInUse.status;
+    if (!mounted) return;
 
     if (status.isDenied || status.isRestricted) {
       status = await Permission.locationWhenInUse.request();
+      if (!mounted) return;
     }
 
     if (status.isPermanentlyDenied) {
@@ -91,6 +93,7 @@ class _MapScreenState extends State<MapViewer> {
     Position curr = await Geolocator.getCurrentPosition(
       locationSettings: LocationSettings(accuracy: LocationAccuracy.high),
     );
+    if (!mounted) return;
 
     setState(() {
       _currPos = LatLng(curr.latitude, curr.longitude);
@@ -98,17 +101,19 @@ class _MapScreenState extends State<MapViewer> {
     });
 
     // Get location stream
-    Geolocator.getPositionStream(
-      locationSettings: LocationSettings(accuracy: LocationAccuracy.high),
-    ).listen((Position pos) {
-      setState(() {
-        _currPos = LatLng(pos.latitude, pos.longitude);
-        _recalculateClosestDistance();
-      });
-      if (_isMapReady) {
-        _fitMapToBothPoints();
-      }
-    });
+    _positionSubscription =
+        Geolocator.getPositionStream(
+          locationSettings: LocationSettings(accuracy: LocationAccuracy.high),
+        ).listen((Position pos) {
+          if (!mounted) return;
+          setState(() {
+            _currPos = LatLng(pos.latitude, pos.longitude);
+            _recalculateClosestDistance();
+          });
+          if (_isMapReady) {
+            _fitMapToBothPoints();
+          }
+        });
   }
 
   List<LatLng> _buildCirclePoints(LatLng center, int radius) {
@@ -311,6 +316,7 @@ class _MapScreenState extends State<MapViewer> {
                                   locOfClosest!,
                                   terpieLocations[locOfClosest]!,
                                 );
+                                if (!mounted) return;
                                 setState(() {
                                   terpieLocations.remove(locOfClosest);
                                   locOfClosest = null;
