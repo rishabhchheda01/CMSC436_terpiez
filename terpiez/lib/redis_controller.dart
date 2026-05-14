@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:redis/redis.dart';
 import 'package:terpiez/statistics_state.dart';
+import 'package:path_provider/path_provider.dart';
+import 'dart:io';
 
 class RedisController extends ChangeNotifier {
   static const String _storageKey = 'slgiuebjvcodalvf';
@@ -46,6 +48,21 @@ class RedisController extends ChangeNotifier {
         if (id == null || lat == null || lon == null) continue;
         terpiezLocations[LatLng(lat, lon)] = id;
       }
+      // persist to local file so background tasks can access
+      try {
+        final dir = await getApplicationDocumentsDirectory();
+        final file = File('${dir.path}/terpie_locations.json');
+        final entries = terpiezLocations.entries
+            .map(
+              (e) => {
+                'id': e.value,
+                'lat': e.key.latitude,
+                'lon': e.key.longitude,
+              },
+            )
+            .toList();
+        await file.writeAsString(jsonEncode(entries));
+      } catch (_) {}
     } finally {
       redis.$2.close();
     }

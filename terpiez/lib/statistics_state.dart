@@ -38,6 +38,15 @@ class StatisticsState extends ChangeNotifier {
     await pref.setStringList('TerpieList', encodedTerpiez);
   }
 
+  Future<void> clearData() async {
+    userId = const Uuid().v4();
+    dateCreated = DateTime.now();
+    terpiezCount = 0;
+    terpiez = <String, Terpie>{};
+    await saveState();
+    notifyListeners();
+  }
+
   Future<void> setVars() async {
     final pref = await SharedPreferences.getInstance();
 

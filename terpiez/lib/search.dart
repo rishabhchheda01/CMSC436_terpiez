@@ -10,6 +10,8 @@ import 'package:terpiez/catch_dialog.dart';
 import 'package:terpiez/connectivity_monitor.dart';
 import 'dart:math' as math;
 import 'package:sensors_plus/sensors_plus.dart';
+import 'package:audioplayers/audioplayers.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:terpiez/statistics_state.dart';
 
@@ -33,6 +35,8 @@ class _MapScreenState extends State<MapViewer> {
   Map<LatLng, String> terpieLocations = {};
   double distanceToClosest = double.infinity;
   LatLng? locOfClosest;
+  bool _proximityNotified = false;
+  final AudioPlayer _audioPlayer = AudioPlayer();
   static const double _shakeThreshold = 10.0; // m/s^2
 
   @override
@@ -106,6 +110,17 @@ class _MapScreenState extends State<MapViewer> {
         return;
       }
 
+      // Play catch sound if enabled
+      final pref = await SharedPreferences.getInstance();
+      final soundEnabled = pref.getBool('soundEnabled') ?? true;
+      if (soundEnabled) {
+        try {
+          await _audioPlayer.play(
+            AssetSource('assets/sounds/terpie_catch.mp3'),
+          );
+        } catch (_) {}
+      }
+
       await statisticsState.catchTerpie(
         redisController,
         locOfClosest!,
@@ -167,6 +182,31 @@ class _MapScreenState extends State<MapViewer> {
           locOfClosest = point;
         });
       }
+    }
+    // proximity notification logic: within 20m but not within catch range
+    final wasNotified = _proximityNotified;
+    if (distanceToClosest <= 20.0 && distanceToClosest > 10.0) {
+      if (!wasNotified) {
+        _proximityNotified = true;
+        // play in-app close sound and show a small banner
+        SharedPreferences.getInstance().then((pref) async {
+          final enabled = pref.getBool('soundEnabled') ?? true;
+          if (enabled) {
+            try {
+              await _audioPlayer.play(
+                AssetSource('assets/sounds/terpie_close.mp3'),
+              );
+            } catch (_) {}
+          }
+          if (mounted) {
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(const SnackBar(content: Text('Terpie nearby!')));
+          }
+        });
+      }
+    } else if (distanceToClosest > 25.0) {
+      _proximityNotified = false;
     }
   }
 
