@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import 'package:terpiez/redis_controller.dart';
 import 'package:terpiez/catch_dialog.dart';
 import 'package:terpiez/connectivity_monitor.dart';
+import 'package:terpiez/notification_helper.dart';
 import 'dart:math' as math;
 import 'package:sensors_plus/sensors_plus.dart';
 import 'package:audioplayers/audioplayers.dart';
@@ -115,9 +116,7 @@ class _MapScreenState extends State<MapViewer> {
       final soundEnabled = pref.getBool('soundEnabled') ?? true;
       if (soundEnabled) {
         try {
-          await _audioPlayer.play(
-            AssetSource('assets/sounds/terpie_catch.mp3'),
-          );
+          await _audioPlayer.play(AssetSource('sounds/terpie_catch.mp3'));
         } catch (_) {}
       }
 
@@ -165,10 +164,12 @@ class _MapScreenState extends State<MapViewer> {
   void _recalculateClosestDistance() {
     if (_currPos == null || terpieLocations.isEmpty) {
       distanceToClosest = 0;
+      locOfClosest = null;
       return;
     }
 
-    distanceToClosest = double.infinity;
+    double closestDistance = double.infinity;
+    LatLng? closestLocation;
     for (LatLng point in terpieLocations.keys) {
       final dist = Geolocator.distanceBetween(
         _currPos!.latitude,
@@ -176,38 +177,30 @@ class _MapScreenState extends State<MapViewer> {
         point.latitude,
         point.longitude,
       );
-      if (distanceToClosest > dist) {
-        setState(() {
-          distanceToClosest = dist;
-          locOfClosest = point;
-        });
+      if (closestDistance > dist) {
+        closestDistance = dist;
+        closestLocation = point;
       }
     }
+
+    distanceToClosest = closestDistance;
+    locOfClosest = closestLocation;
+
     // proximity notification logic: within 20m but not within catch range
     final wasNotified = _proximityNotified;
     if (distanceToClosest <= 20.0 && distanceToClosest > 10.0) {
       if (!wasNotified) {
         _proximityNotified = true;
-        // play in-app close sound and show a small banner
-        SharedPreferences.getInstance().then((pref) async {
-          final enabled = pref.getBool('soundEnabled') ?? true;
-          if (enabled) {
-            try {
-              await _audioPlayer.play(
-                AssetSource('assets/sounds/terpie_close.mp3'),
-              );
-            } catch (_) {}
-          }
-          if (mounted) {
-            ScaffoldMessenger.of(
-              context,
-            ).showSnackBar(const SnackBar(content: Text('Terpie nearby!')));
-          }
-        });
+        _showNearbyNotification();
       }
     } else if (distanceToClosest > 25.0) {
       _proximityNotified = false;
     }
+  }
+
+  Future<void> _showNearbyNotification() async {
+    await requestLocalNotificationPermission();
+    await showNearbyTerpieNotification(distanceToClosest);
   }
 
   Future<void> _initLocation() async {
@@ -316,6 +309,7 @@ class _MapScreenState extends State<MapViewer> {
         return found.contains(value);
       });
       _terpiesLoaded = true;
+      _recalculateClosestDistance();
     });
   }
 
@@ -513,6 +507,7 @@ class _MapScreenState extends State<MapViewer> {
   void dispose() {
     _positionSubscription?.cancel();
     _accelerometerSubscription?.cancel();
+    _audioPlayer.dispose();
     super.dispose();
   }
 }

@@ -25,8 +25,8 @@ dependencies:
   shared_preferences: ^2.5.5
   path_provider: ^2.1.1
   sensors_plus: ^7.0.0
-  flutter_local_notifications: ^13.0.0
-  workmanager: ^0.5.1
+  flutter_local_notifications: ^21.0.0
+  workmanager: ^0.9.0+3
   audioplayers: ^6.6.0
 
 dev_dependencies:
