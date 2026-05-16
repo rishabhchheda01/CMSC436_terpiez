@@ -1,5 +1,5 @@
 import 'dart:io';
-import 'dart:typed_data';
+import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
 class FileHandler {
@@ -10,7 +10,7 @@ class FileHandler {
     if (!await terpiezDir.exists()) {
       await terpiezDir.create(recursive: true);
     }
-    print(terpiezDir);
+    debugPrint(terpiezDir.toString());
     return terpiezDir;
   }
 
@@ -37,7 +37,7 @@ class FileHandler {
         return await file.readAsBytes();
       }
     } catch (e) {
-      print('Error loading image from $imagePath: $e');
+      debugPrint('Error loading image from $imagePath: $e');
     }
     return null;
   }
@@ -59,7 +59,7 @@ class FileHandler {
         return contents as Map<String, dynamic>;
       }
     } catch (e) {
-      print('Error loading Terpiez metadata: $e');
+      debugPrint('Error loading Terpiez metadata: $e');
     }
     return null;
   }
@@ -84,7 +84,7 @@ class FileHandler {
         await file.delete();
       }
     } catch (e) {
-      print('Error deleting image at $imagePath: $e');
+      debugPrint('Error deleting image at $imagePath: $e');
     }
   }
 

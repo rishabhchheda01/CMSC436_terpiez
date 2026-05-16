@@ -68,10 +68,23 @@ class RedisController extends ChangeNotifier {
     }
   }
 
+  Future<void> clearCachedTerpieLocations() async {
+    terpiezLocations.clear();
+    try {
+      final dir = await getApplicationDocumentsDirectory();
+      final file = File('${dir.path}/terpie_locations.json');
+      if (await file.exists()) {
+        await file.delete();
+      }
+    } catch (_) {}
+    notifyListeners();
+  }
+
   Future<void> getCredentials(BuildContext context) async {
     await loadCreds();
 
     if (redisCreds == false) {
+      if (!context.mounted) return;
       await _showCredentialsDialog(context);
     }
   }
@@ -126,7 +139,9 @@ class RedisController extends ChangeNotifier {
                   if (_formKey.currentState!.validate()) {
                     _formKey.currentState!.save();
                     await _saveCreds(user, pass);
-                    Navigator.of(context).pop();
+                    if (dialogContext.mounted) {
+                      Navigator.of(dialogContext).pop();
+                    }
                   }
                 },
               ),

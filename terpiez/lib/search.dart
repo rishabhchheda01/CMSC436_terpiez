@@ -9,6 +9,7 @@ import 'package:terpiez/redis_controller.dart';
 import 'package:terpiez/catch_dialog.dart';
 import 'package:terpiez/connectivity_monitor.dart';
 import 'package:terpiez/notification_helper.dart';
+import 'package:terpiez/proximity_background_service.dart';
 import 'dart:math' as math;
 import 'package:sensors_plus/sensors_plus.dart';
 import 'package:audioplayers/audioplayers.dart';
@@ -116,20 +117,25 @@ class _MapScreenState extends State<MapViewer> {
       final soundEnabled = pref.getBool('soundEnabled') ?? true;
       if (soundEnabled) {
         try {
+          await _audioPlayer.stop();
+          await _audioPlayer.setVolume(1.0);
           await _audioPlayer.play(AssetSource('sounds/terpie_catch.mp3'));
         } catch (_) {}
       }
 
+      final caughtLocation = locOfClosest!;
+      final caughtId = terpieLocations[caughtLocation]!;
+
       await statisticsState.catchTerpie(
         redisController,
-        locOfClosest!,
-        terpieLocations[locOfClosest]!,
+        caughtLocation,
+        caughtId,
       );
 
       if (!mounted) return;
 
       // Show catch dialog
-      final terpie = statisticsState.terpiez[terpieLocations[locOfClosest]!];
+      final terpie = statisticsState.terpiez[caughtId];
       if (terpie != null) {
         await showCatchDialog(context, terpie);
       }
@@ -139,10 +145,13 @@ class _MapScreenState extends State<MapViewer> {
       if (!mounted) return;
 
       setState(() {
-        terpieLocations.remove(locOfClosest);
+        terpieLocations.remove(caughtLocation);
         locOfClosest = null;
         _recalculateClosestDistance();
       });
+      await pref.setInt('LastNearbyTerpieNotificationAt', 0);
+      await cancelNearbyTerpieNotification();
+      await scheduleImmediateProximityCheck();
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -186,21 +195,16 @@ class _MapScreenState extends State<MapViewer> {
     distanceToClosest = closestDistance;
     locOfClosest = closestLocation;
 
-    // proximity notification logic: within 20m but not within catch range
+    // Ask the background task to own OS notification delivery.
     final wasNotified = _proximityNotified;
-    if (distanceToClosest <= 20.0 && distanceToClosest > 10.0) {
+    if (distanceToClosest <= 20.0) {
       if (!wasNotified) {
         _proximityNotified = true;
-        _showNearbyNotification();
+        scheduleImmediateProximityCheck();
       }
     } else if (distanceToClosest > 25.0) {
       _proximityNotified = false;
     }
-  }
-
-  Future<void> _showNearbyNotification() async {
-    await requestLocalNotificationPermission();
-    await showNearbyTerpieNotification(distanceToClosest);
   }
 
   Future<void> _initLocation() async {
@@ -217,6 +221,8 @@ class _MapScreenState extends State<MapViewer> {
       await openAppSettings();
       return;
     }
+
+    await startProximityForegroundService();
 
     if (!(await Geolocator.isLocationServiceEnabled())) {
       Geolocator.openLocationSettings();

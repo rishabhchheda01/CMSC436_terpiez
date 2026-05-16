@@ -1,13 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:workmanager/workmanager.dart';
-import 'package:path_provider/path_provider.dart';
-import 'dart:io';
-import 'dart:convert';
-import 'dart:ui';
-import 'package:geolocator/geolocator.dart';
+import 'package:terpiez/file_handler.dart';
 import 'package:terpiez/notification_helper.dart';
+import 'package:terpiez/proximity_background_service.dart';
 import 'package:terpiez/redis_controller.dart';
 import 'package:terpiez/search.dart';
 import 'package:terpiez/statistics.dart';
@@ -18,72 +14,7 @@ import 'package:terpiez/connectivity_monitor.dart';
 final GlobalKey<ScaffoldMessengerState> scaffoldMessengerKey =
     GlobalKey<ScaffoldMessengerState>();
 
-const String _backgroundTaskName = 'terpie_proximity_check';
-
 final ValueNotifier<int?> _notificationTabRequest = ValueNotifier<int?>(null);
-
-Future<void> _scheduleImmediateProximityCheck() async {
-  await Workmanager().registerOneOffTask(
-    'terpie-proximity-immediate-${DateTime.now().millisecondsSinceEpoch}',
-    _backgroundTaskName,
-  );
-}
-
-@pragma('vm:entry-point')
-void callbackDispatcher() {
-  Workmanager().executeTask((task, inputData) async {
-    try {
-      if (task == _backgroundTaskName) {
-        WidgetsFlutterBinding.ensureInitialized();
-        DartPluginRegistrant.ensureInitialized();
-        await initializeLocalNotifications();
-
-        // read persisted terpie locations
-        final dir = await getApplicationDocumentsDirectory();
-        final file = File('${dir.path}/terpie_locations.json');
-        if (!await file.exists()) return Future.value(true);
-        final raw = await file.readAsString();
-        final List decoded = jsonDecode(raw) as List;
-        final pref = await SharedPreferences.getInstance();
-        final caught = (pref.getStringList('TerpieList') ?? <String>[])
-            .map((item) {
-              final splitAt = item.indexOf(':');
-              return splitAt == -1 ? null : item.substring(0, splitAt);
-            })
-            .nonNulls
-            .toSet();
-
-        // get last known or current location
-        Position? pos;
-        try {
-          pos = await Geolocator.getLastKnownPosition();
-          pos ??= await Geolocator.getCurrentPosition();
-        } catch (_) {
-          return Future.value(true);
-        }
-
-        // check distances
-        for (final item in decoded) {
-          final id = item['id']?.toString();
-          if (id == null || caught.contains(id)) continue;
-          final lat = (item['lat'] as num).toDouble();
-          final lon = (item['lon'] as num).toDouble();
-          final dist = Geolocator.distanceBetween(
-            pos.latitude,
-            pos.longitude,
-            lat,
-            lon,
-          );
-          if (dist <= 20.0 && dist > 10.0) {
-            await showNearbyTerpieNotification(dist);
-            break;
-          }
-        }
-      }
-    } catch (_) {}
-    return Future.value(true);
-  });
-}
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -96,15 +27,7 @@ Future<void> main() async {
     },
   );
 
-  // initialize background task runner
-  await Workmanager().initialize(callbackDispatcher);
-  // schedule periodic checks (minimum 15 minutes on Android)
-  await Workmanager().registerPeriodicTask(
-    'terpie-proximity-periodic',
-    _backgroundTaskName,
-    frequency: const Duration(minutes: 15),
-  );
-  await _scheduleImmediateProximityCheck();
+  await initializeProximityBackgroundService();
 
   // Check if the app was launched from a notification and set initial tab
   int initialTabIndex = 0;
@@ -199,8 +122,14 @@ class _TerpiezHomePageState extends State<TerpiezHomePage>
       listen: false,
     );
 
-    redisController.getCredentials(context).then((_) {
-      redisController.addBackup(statisticsState);
+    redisController.getCredentials(context).then((_) async {
+      try {
+        await redisController.addBackup(statisticsState);
+      } catch (_) {}
+      try {
+        await redisController.loadTerpieLocs();
+        await scheduleImmediateProximityCheck();
+      } catch (_) {}
       // Start monitoring connectivity after credentials are loaded
       connectivityMonitor.startMonitoring();
     });
@@ -210,7 +139,7 @@ class _TerpiezHomePageState extends State<TerpiezHomePage>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed ||
         state == AppLifecycleState.paused) {
-      _scheduleImmediateProximityCheck();
+      scheduleImmediateProximityCheck();
     }
   }
 
@@ -262,8 +191,10 @@ class _TerpiezHomePageState extends State<TerpiezHomePage>
                 final confirm = await showDialog<bool>(
                   context: context,
                   builder: (ctx) => AlertDialog(
-                    title: const Text('Confirm'),
-                    content: const Text('Clear all local data?'),
+                    title: const Text('Clear all data?'),
+                    content: const Text(
+                      'This will delete your caught Terpiez, reset days active, replace your user ID, and create a fresh account backup when Redis is reachable.',
+                    ),
                     actions: [
                       TextButton(
                         onPressed: () => Navigator.of(ctx).pop(false),
@@ -277,13 +208,26 @@ class _TerpiezHomePageState extends State<TerpiezHomePage>
                   ),
                 );
                 if (confirm == true) {
+                  final caughtTerpiez = stats.terpiez.values.toList();
+                  for (final terpie in caughtTerpiez) {
+                    await FileHandler.deleteImage(terpie.thumbnailPath);
+                    await FileHandler.deleteImage(terpie.imagePath);
+                  }
+                  await cancelNearbyTerpieNotification();
+                  await redis.clearCachedTerpieLocations();
                   await stats.clearData();
                   try {
                     await redis.addBackup(stats);
                   } catch (_) {}
+                  try {
+                    await redis.loadTerpieLocs();
+                    await scheduleImmediateProximityCheck();
+                  } catch (_) {}
                   if (mounted) {
                     scaffoldMessenger.showSnackBar(
-                      const SnackBar(content: Text('Data cleared')),
+                      const SnackBar(
+                        content: Text('Data cleared and new account created'),
+                      ),
                     );
                   }
                 }

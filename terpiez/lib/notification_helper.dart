@@ -1,10 +1,14 @@
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 const String finderNotificationPayload = 'finder';
-const String proximityNotificationChannelId = 'terpie_proximity_v3';
+const String proximityNotificationChannelId = 'terpie_proximity_v4';
 const String proximityNotificationChannelName = 'Terpie proximity';
 const String proximityNotificationChannelDescription =
     'Notifies when a Terpie is nearby';
+const String proximityServiceChannelId = 'terpie_location_service';
+const String proximityServiceChannelName = 'Terpie location service';
+const int proximityServiceNotificationId = 43620;
+const int nearbyTerpieNotificationId = 43621;
 
 final FlutterLocalNotificationsPlugin localNotifications =
     FlutterLocalNotificationsPlugin();
@@ -44,6 +48,16 @@ Future<void> initializeLocalNotifications({
       enableVibration: true,
     ),
   );
+  await android?.createNotificationChannel(
+    const AndroidNotificationChannel(
+      proximityServiceChannelId,
+      proximityServiceChannelName,
+      description: 'Keeps nearby Terpie checks active in the background',
+      importance: Importance.low,
+      playSound: false,
+      enableVibration: false,
+    ),
+  );
 }
 
 Future<bool> requestLocalNotificationPermission() async {
@@ -73,10 +87,14 @@ Future<void> showNearbyTerpieNotification(double distanceMeters) async {
   );
 
   await localNotifications.show(
-    id: DateTime.now().millisecondsSinceEpoch.remainder(100000),
+    id: nearbyTerpieNotificationId,
     title: 'Terpie nearby',
-    body: 'A Terpie is within ${distanceMeters.toStringAsFixed(0)} m',
+    body: 'Nearest Terpie is ${distanceMeters.toStringAsFixed(1)} m away',
     notificationDetails: const NotificationDetails(android: androidDetails),
     payload: finderNotificationPayload,
   );
+}
+
+Future<void> cancelNearbyTerpieNotification() async {
+  await localNotifications.cancel(id: nearbyTerpieNotificationId);
 }
